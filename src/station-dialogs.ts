@@ -18,11 +18,11 @@ const stationContent = {
   },
   'star-map': {
     number: 3,
-    description: 'Поворачивай ракурс мышью, пальцем или клавишами со стрелками. Совмести все четыре звезды с метками той же формы и ненадолго удержи ракурс.',
+    description: 'Вращай звёздное скопление мышью, пальцем или стрелками. Совмести четыре звезды с метками той же формы и ненадолго удержи их в этом положении.',
     controls: `
       <div class="sim-controls">
         <output data-matches>Совпало 0 из 4</output>
-        <button type="button" data-reset-view disabled>Вернуть начальный ракурс</button>
+        <button type="button" data-reset-view disabled>Вернуть звёзды в исходное положение</button>
       </div>`,
   },
 };
@@ -31,7 +31,7 @@ export function exhibitDialog(id: ExhibitId) {
   const station = stations.find(item => item.id === id)!;
   const { number, description, controls } = stationContent[id];
   const viewAttributes = id === 'star-map'
-    ? 'tabindex="0" role="group" aria-label="Управление ракурсом звёздной карты" aria-describedby="star-map-help"'
+    ? 'tabindex="0" role="group" aria-label="Вращение звёздного скопления" aria-describedby="star-map-help"'
     : '';
   return `
     <dialog class="dialog sim-dialog" id="${id}-dialog" aria-labelledby="${id}-title">
@@ -52,7 +52,7 @@ export function exhibitDialog(id: ExhibitId) {
     </dialog>`;
 }
 
-function bindOrbit(viewport: HTMLElement, move: (dx: number, dy: number) => void, reset: () => void) {
+function bindRotation(viewport: HTMLElement, move: (dx: number, dy: number) => void, reset: () => void) {
   let drag: { id: number; x: number; y: number } | undefined;
   viewport.addEventListener('pointerdown', event => {
     if (drag || event.button !== 0) return;
@@ -141,7 +141,7 @@ export function bindExhibitDialog(id: ExhibitId, onClue: (id: ExhibitId) => void
   }
   if (reset) {
     reset.addEventListener('click', () => chart?.reset());
-    bindOrbit(viewport, (x, y) => chart?.orbit(x, y), () => chart?.reset());
+    bindRotation(viewport, (x, y) => chart?.rotate(x, y), () => chart?.reset());
   }
   dialog.querySelector('[data-close]')!.addEventListener('click', close);
   dialog.addEventListener('click', event => { if (event.target === dialog) close(); });

@@ -1,5 +1,5 @@
 import {
-  AmbientLight, AnimationMixer, DirectionalLight, Group, LoopOnce, MathUtils, OrthographicCamera,
+  AmbientLight, AnimationMixer, DirectionalLight, Euler, Group, LoopOnce, MathUtils, OrthographicCamera,
   PerspectiveCamera, Quaternion, Scene, SRGBColorSpace, Vector3, WebGLRenderer,
   type AnimationAction,
 } from 'three';
@@ -160,7 +160,7 @@ export async function mountCapsule(host: HTMLElement, signal: AbortSignal, event
   }
 }
 
-const startOrbit = { horizontal: .47, vertical: -.31 };
+const startRotation = { horizontal: .47, vertical: -.31 };
 const alignmentTolerance = .035;
 const holdSeconds = .65;
 type ChartEvents = {
@@ -174,7 +174,7 @@ export async function mountStarMap(host: HTMLElement, signal: AbortSignal, event
   try {
     const reveal = view.action('StarMap_CourseReveal');
     const reference = findNode(view.model, 'Ракурс совмещения');
-    const distance = reference.getWorldPosition(new Vector3()).length();
+    const starField = findNode(view.model, 'Объёмное звёздное поле');
     const pairs = [1, 2, 3, 4].map(number => ({
       guide: findNode(view.model, `Метка ${number}`),
       star: findNode(view.model, `Опорная звезда ${number}`),
@@ -182,11 +182,14 @@ export async function mountStarMap(host: HTMLElement, signal: AbortSignal, event
     }));
     const camera = new PerspectiveCamera(38, 1, .1, 30);
     camera.up.set(0, 0, -1);
-    const target = new Vector3();
+    reference.getWorldPosition(camera.position);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
     const parentRotation = new Quaternion();
     const guidePosition = new Vector3();
     const starPosition = new Vector3();
-    const orbit = { ...startOrbit };
+    const rotation = { ...startRotation };
+    const fieldRotation = new Euler(0, 0, 0, 'ZXY');
     let reported = -1;
     let hold = 0;
     let solved = false;
@@ -194,17 +197,14 @@ export async function mountStarMap(host: HTMLElement, signal: AbortSignal, event
     view.run(camera, (dt, aspect) => {
       if (solved) {
         const smoothing = Math.exp(-13 * dt);
-        orbit.horizontal *= smoothing;
-        orbit.vertical *= smoothing;
+        rotation.horizontal *= smoothing;
+        rotation.vertical *= smoothing;
       }
-      const latitude = Math.cos(orbit.vertical);
-      camera.position.set(distance * Math.sin(orbit.horizontal) * latitude,
-        distance * Math.cos(orbit.horizontal) * latitude, -distance * Math.sin(orbit.vertical));
+      fieldRotation.set(rotation.vertical, 0, rotation.horizontal);
+      starField.quaternion.setFromEuler(fieldRotation);
       camera.aspect = aspect;
       camera.fov = aspect < 1.25 ? 41 : 34;
-      camera.lookAt(target);
       camera.updateProjectionMatrix();
-      camera.updateMatrixWorld();
       let matches = 0;
       for (const { billboard, guide, star } of pairs) {
         star.getWorldQuaternion(parentRotation).invert();
@@ -229,13 +229,13 @@ export async function mountStarMap(host: HTMLElement, signal: AbortSignal, event
       }
     });
     return {
-      orbit(dx: number, dy: number) {
+      rotate(dx: number, dy: number) {
         if (solved) return;
-        orbit.horizontal = MathUtils.clamp(orbit.horizontal + dx, -.8, .8);
-        orbit.vertical = MathUtils.clamp(orbit.vertical + dy, -.65, .65);
+        rotation.horizontal = MathUtils.clamp(rotation.horizontal + dx, -.8, .8);
+        rotation.vertical = MathUtils.clamp(rotation.vertical + dy, -.65, .65);
       },
       reset() {
-        if (!solved) Object.assign(orbit, startOrbit);
+        if (!solved) Object.assign(rotation, startRotation);
       },
     };
   } catch (error) {
