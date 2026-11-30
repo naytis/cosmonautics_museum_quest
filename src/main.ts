@@ -1,6 +1,7 @@
 import './style.css';
 import { bindAimPad } from './aim-pad';
-import { hasSatelliteClue, saveSatelliteClue, stations } from './mission';
+import { hasClue, saveClue, stations, type StationId } from './mission';
+import { bindExhibitDialog, exhibitDialog } from './station-dialogs';
 import type { SatelliteControls } from './satellite';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
@@ -37,9 +38,8 @@ app.innerHTML = `
           <li class="station-card">
               <h3>${station.name}</h3>
               <p>${station.description}</p>
-              ${station.id === 'satellite'
-                ? '<button class="button station-button" type="button" data-satellite aria-haspopup="dialog">Открыть станцию</button>'
-                : '<span class="station-status">Готовится</span>'}
+              <button type="button" data-station="${station.id}" aria-haspopup="dialog">Открыть станцию</button>
+              <span class="station-status" data-station-status="${station.id}" hidden>Улика найдена</span>
           </li>
         `).join('')}
       </ol>
@@ -86,6 +86,8 @@ app.innerHTML = `
       <button class="button button-secondary" type="button" data-show-evidence>Открыть журнал</button>
     </div>
   </dialog>
+  ${exhibitDialog('capsule')}
+  ${exhibitDialog('star-map')}
 `;
 
 const journal = document.querySelector<HTMLDialogElement>('#journal')!;
@@ -106,14 +108,19 @@ let session: AbortController | undefined;
 const aimPad = bindAimPad(aim, angle, (turn, tilt) => controls?.setAim(turn, tilt));
 
 function refreshJournal() {
-  const found = hasSatelliteClue();
-  document.querySelector('[data-count]')!.textContent = found ? '1/3' : '0/3';
-  document.querySelector('[data-progress]')!.textContent = found ? '1 из 3 улик собрана' : '0 из 3 улик собрано';
+  const found = stations.filter(station => hasClue(station.id)).length;
+  document.querySelector('[data-count]')!.textContent = `${found}/${stations.length}`;
+  document.querySelector('[data-progress]')!.textContent = `${found} из ${stations.length} улик ${found === 1 ? 'собрана' : 'собрано'}`;
   document.querySelector('[data-evidence]')!.innerHTML = stations.map(station => {
-    const revealed = found && station.id === 'satellite';
-    const value = revealed ? satellite.result : 'Ожидает расшифровки';
+    const revealed = hasClue(station.id);
+    document.querySelector<HTMLElement>(`[data-station-status="${station.id}"]`)!.hidden = !revealed;
+    const value = revealed ? station.result : 'Ожидает расшифровки';
     return `<li><span>${station.evidence}</span><strong class="${revealed ? 'evidence-found' : ''}">${value}</strong></li>`;
   }).join('');
+}
+function recordClue(id: StationId) {
+  saveClue(id);
+  refreshJournal();
 }
 
 async function openSatellite() {
@@ -146,8 +153,7 @@ async function openSatellite() {
         charge.value = value;
         percent.value = `${value}%`;
         if (value === 100) {
-          saveSatelliteClue();
-          refreshJournal();
+          recordClue('satellite');
           clue.hidden = false;
           instructions.textContent = 'Улика добавлена в бортовой журнал.';
         }
@@ -166,7 +172,12 @@ async function openSatellite() {
 }
 
 document.querySelectorAll<HTMLButtonElement>('[data-satellite]').forEach(button => button.addEventListener('click', openSatellite));
-document.querySelector('[data-journal]')!.addEventListener('click', () => journal.showModal());
+const openJournal = () => journal.showModal();
+document.querySelector('[data-journal]')!.addEventListener('click', openJournal);
+document.querySelector('[data-station="satellite"]')!.addEventListener('click', openSatellite);
+for (const id of ['capsule', 'star-map'] as const) {
+  document.querySelector(`[data-station="${id}"]`)!.addEventListener('click', bindExhibitDialog(id, recordClue, openJournal));
+}
 for (const dialog of [sim, journal]) {
   dialog.querySelector('[data-close]')!.addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });

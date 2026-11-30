@@ -11,33 +11,38 @@ export const stations = [
     name: 'Спускаемая капсула',
     description: 'Изучи теплозащиту капсулы и проследи за её спуском.',
     evidence: 'Район посадки',
+    result: 'Район посадки B',
   },
   {
     id: 'star-map',
     name: 'Звёздная карта',
     description: 'Найди ракурс, в котором четыре звезды совпадут с метками.',
     evidence: 'Курс экипажа',
+    result: 'Курс 120°',
   },
 ] as const;
 
 const storageKey = 'museum-quest:v1:demo';
-let satelliteFound = false;
+export type StationId = typeof stations[number]['id'];
+const clues = new Set<StationId>();
 
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey) ?? '{}');
-  satelliteFound = saved?.satellite === true;
+  for (const { id } of stations) {
+    if (saved?.[id] === true) clues.add(id);
+  }
 } catch {
   // The current session can still keep the clue when browser storage is unavailable.
 }
 
-export function hasSatelliteClue() {
-  return satelliteFound;
+export function hasClue(id: StationId) {
+  return clues.has(id);
 }
 
-export function saveSatelliteClue() {
-  satelliteFound = true;
+export function saveClue(id: StationId) {
+  clues.add(id);
   try {
-    localStorage.setItem(storageKey, JSON.stringify({ satellite: true }));
+    localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries([...clues].map(id => [id, true]))));
   } catch {
     // Continue with the in-memory result.
   }

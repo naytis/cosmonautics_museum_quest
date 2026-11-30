@@ -29,6 +29,7 @@ p { margin: .45rem 0 .75rem; }
 .station-list { margin: 1rem 0 0; padding-left: 1.6rem; }
 .station-card { margin-bottom: 1rem; }
 .station-status, .aim-help { color: #555; }
+.station-status { margin-left: .5rem; font-size: .88rem; }
 
 button { font: inherit; padding: .3rem .6rem; cursor: pointer; }
 button:disabled { cursor: default; }
@@ -55,6 +56,10 @@ button:disabled { cursor: default; }
 .sim-viewport canvas { position: absolute; inset: 0; max-width: 100%; max-height: 100%; }
 .sim-loader { z-index: 1; text-align: center; padding-inline: .5rem; }
 .sim-instructions { margin-top: .75rem; }
+.capsule-options { margin: .75rem 0 0; border: 1px solid #aaa; }
+.capsule-options button { margin: .2rem .25rem .25rem 0; }
+.orbit-view { cursor: grab; touch-action: none; user-select: none; }
+.orbit-view:active { cursor: grabbing; }
 .aim-control { margin: .8rem 0; }
 .aim-caption, .aim-help { font-size: .88rem; }
 .aim-caption { flex-wrap: wrap; }

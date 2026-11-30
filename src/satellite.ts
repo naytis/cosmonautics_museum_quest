@@ -1,10 +1,11 @@
 import {
   AmbientLight, AnimationMixer, DirectionalLight, Euler, Group, LoopOnce, Mesh, MeshStandardMaterial,
   PerspectiveCamera, Quaternion, Scene, SRGBColorSpace, Vector3, WebGLRenderer,
-  type AnimationAction, type Material, type Object3D,
+  type AnimationAction,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { disposeModel, findNode } from './scene-utils';
 import satelliteUrl from './media/satellite.glb?url';
 import sunUrl from './media/sun.glb?url';
 
@@ -24,35 +25,6 @@ const degrees = Math.PI / 180;
 const sunPosition = new Vector3(3.15, 2.50, -2.2);
 const lightDirection = sunPosition.clone().normalize();
 const chargeTolerance = Math.cos(7 * degrees);
-
-function findNode(root: Object3D, name: string) {
-  const normalize = (value: string) => value.replace(/[\s_]/g, '');
-  let match: Object3D | undefined;
-  root.traverse(node => {
-    if (normalize(node.name) === normalize(name)) match = node;
-  });
-  if (!match) throw new Error(`Узел 3D-модели отсутствует: ${name}`);
-  return match;
-}
-
-function disposeModel(root: Object3D) {
-  const materials = new Set<Material>();
-  const geometries = new Set<Mesh['geometry']>();
-  root.traverse(node => {
-    if (!(node instanceof Mesh)) return;
-    geometries.add(node.geometry);
-    for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
-      materials.add(material);
-    }
-  });
-  for (const geometry of geometries) geometry.dispose();
-  for (const material of materials) {
-    for (const value of Object.values(material)) {
-      if (value?.isTexture) value.dispose();
-    }
-    material.dispose();
-  }
-}
 
 export async function mountSatellite(host: HTMLDivElement, signal: AbortSignal, events: Events): Promise<SatelliteControls> {
   const stage = new Scene();
