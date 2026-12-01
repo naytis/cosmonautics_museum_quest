@@ -67,6 +67,7 @@ export async function startArSession(
   const engineUrl = new URL('vendor/mindar/controller-mGt1s8dJ.js', base).href;
   const targetUrl = new URL('ar/targets.mind', base);
   const renderer = new WebGLRenderer({ alpha: true, antialias: true });
+  renderer.shadowMap.enabled = true;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.domElement.setAttribute('aria-hidden', 'true');
@@ -77,7 +78,8 @@ export async function startArSession(
   key.position.set(1, 4, 5);
   const fill = new DirectionalLight(0xa6c8ff, 1.45);
   fill.position.set(-4, 3, -1);
-  scene.add(key, fill, new AmbientLight(0xd0e0ff, 1.85));
+  const ambient = new AmbientLight(0xd0e0ff, 1.85);
+  scene.add(key, fill, ambient);
   const video = document.createElement('video');
   video.className = 'ar-camera';
   video.autoplay = true;
@@ -115,6 +117,10 @@ export async function startArSession(
       active.frame?.(0, false);
     }
     active = next;
+    const satelliteLitBySun = next?.id === 'satellite';
+    key.intensity = satelliteLitBySun ? .35 : 2.5;
+    fill.intensity = satelliteLitBySun ? .4 : 1.45;
+    ambient.intensity = satelliteLitBySun ? .75 : 1.85;
     if (next) next.group.visible = true;
     targetChanged(next?.id ?? null);
   }

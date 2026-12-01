@@ -1,4 +1,4 @@
-import { AnimationMixer, Euler, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
+import { AnimationMixer, DirectionalLight, Euler, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
 import type { ArSession, TouchPoint } from './ar-view';
 import { disposeModel, findNode, loadExhibits, oneShot } from './scene-utils';
 import satelliteUrl from './media/satellite.glb?url';
@@ -38,7 +38,21 @@ export async function mountSatellite(
       right: findNode(satellite.scene, 'Наведение правого крыла'),
     };
     const indicators: { level: number; material: MeshStandardMaterial }[] = [];
+    const solarLight = simulation ? null : new DirectionalLight(0xffe6be, 3.2);
+    if (solarLight) {
+      solarLight.position.copy(sunPosition).multiplyScalar(3);
+      solarLight.castShadow = true;
+      solarLight.shadow.mapSize.set(512, 512);
+      solarLight.shadow.bias = -.00025;
+      solarLight.shadow.radius = 1.5;
+      group.add(solarLight, solarLight.target);
+      signal.addEventListener('abort', () => solarLight.dispose(), { once: true });
+    }
     satellite.scene.traverse(node => {
+      if (solarLight && node instanceof Mesh) {
+        node.castShadow = true;
+        node.receiveShadow = true;
+      }
       const level = Number(node.userData.chargeLedLevel);
       if (level && node instanceof Mesh && node.material instanceof MeshStandardMaterial) {
         indicators.push({ level, material: node.material });
@@ -65,7 +79,23 @@ export async function mountSatellite(
     const panelRotation = new Quaternion();
     const worldRotation = new Quaternion();
     const projectedSun = new Vector3();
+    const shadowWorldScale = new Vector3();
     let sunDistance = arSunDistance;
+    let shadowScale = 0;
+
+    function fitShadowCamera() {
+      if (!solarLight) return;
+      const unit = shadowWorldScale.setFromMatrixScale(group.matrixWorld).x;
+      if (Math.abs(unit - shadowScale) < .001) return;
+      shadowScale = unit;
+      const camera = solarLight.shadow.camera;
+      camera.left = camera.bottom = -5.4 * unit;
+      camera.right = camera.top = 5.4 * unit;
+      camera.near = .08 * unit;
+      camera.far = 26 * unit;
+      camera.updateProjectionMatrix();
+      solarLight.shadow.normalBias = .018 * unit;
+    }
 
     function fitsCamera(distance: number) {
       projectedSun.copy(sunPosition).multiplyScalar(distance)
@@ -95,7 +125,10 @@ export async function mountSatellite(
     ar.mount('satellite', group, (dt, visible) => {
       if (!visible) return;
       mixer.update(dt);
-      if (!simulation) fitSun(dt);
+      if (solarLight) {
+        fitSun(dt);
+        fitShadowCamera();
+      }
       if (corona.parent) {
         corona.parent.getWorldQuaternion(worldRotation).invert();
         corona.quaternion.copy(worldRotation).multiply(ar.camera.quaternion);

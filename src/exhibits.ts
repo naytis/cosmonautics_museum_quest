@@ -1,4 +1,4 @@
-import { AnimationMixer, Euler, Group, MathUtils, Quaternion, Vector3, type AnimationAction } from 'three';
+import { AnimationMixer, Box3, Euler, Group, MathUtils, Quaternion, Sphere, Vector3, type AnimationAction } from 'three';
 import type { ArSession, TouchPoint } from './ar-view';
 import { disposeModel, findNode, loadExhibits, oneShot } from './scene-utils';
 import capsuleUrl from './media/capsule.glb?url';
@@ -96,7 +96,15 @@ export async function mountStarMap(
     const reveal = oneShot(mixer, animations, 'StarMap_CourseReveal');
     const starField = findNode(scene, 'Объёмное звёздное поле');
     const referenceHeight = findNode(scene, 'Ракурс совмещения').position.y;
-    const restPositions = starField.children.map(node => ({ node, rest: node.position.clone() }));
+    const fieldHeight = starField.position.y;
+    const bounds = new Box3();
+    const sphere = new Sphere();
+    const nodeCenter = new Vector3();
+    const restPositions = starField.children.map(node => {
+      bounds.setFromObject(node).getBoundingSphere(sphere);
+      const radius = sphere.radius + sphere.center.distanceTo(node.getWorldPosition(nodeCenter));
+      return { node, rest: node.position.clone(), radius };
+    });
     const pairs = [1, 2, 3, 4].map(number => ({
       guide: findNode(scene, `Метка ${number}`),
       star: findNode(scene, `Опорная звезда ${number}`),
@@ -111,6 +119,8 @@ export async function mountStarMap(
     const second = new Vector3();
     const rotation = { ...startRotation };
     const fieldRotation = new Euler(0, 0, 0, 'ZXY');
+    const fieldInverse = new Quaternion();
+    const boardNormalInField = new Vector3();
     const matchTolerance = simulation ? .065 : .085;
     const holdTolerance = simulation ? matchTolerance : .105;
     let reported = -1;
@@ -127,21 +137,28 @@ export async function mountStarMap(
         return;
       }
       mixer.update(dt);
-      // Keep each reference star on the ray through its guide at the solved rotation.
       const planeHeight = pairs[0].guide.position.y;
       scene.worldToLocal(camera.getWorldPosition(eye));
       const distance = Math.max(2, eye.y);
-      for (const { node, rest } of restPositions) {
-        const height = rest.y + starField.position.y;
+      fieldRotation.set(rotation.vertical, 0, rotation.horizontal);
+      starField.quaternion.setFromEuler(fieldRotation);
+      fieldInverse.copy(starField.quaternion).invert();
+      boardNormalInField.set(0, 1, 0).applyQuaternion(fieldInverse);
+      let lift = 0;
+      for (const { node, rest, radius } of restPositions) {
+        // Keep each reference star on the ray through its guide at the solved rotation.
+        const height = rest.y + fieldHeight;
         const original = (referenceHeight - height) / (referenceHeight - planeHeight);
         const corrected = (distance - height) / (distance - planeHeight);
         node.position.x = (rest.x + starField.position.x) * corrected / original
           + eye.x * (1 - corrected) - starField.position.x;
         node.position.z = (rest.z + starField.position.z) * corrected / original
           + eye.z * (1 - corrected) - starField.position.z;
+        const bottom = fieldHeight + node.position.dot(boardNormalInField) - radius;
+        lift = Math.max(lift, planeHeight + .02 - bottom);
       }
-      fieldRotation.set(rotation.vertical, 0, rotation.horizontal);
-      starField.quaternion.setFromEuler(fieldRotation);
+      // Lift the whole field together when a rotated star would cross the board.
+      starField.position.y = fieldHeight + lift;
       pairs[0].guide.getWorldPosition(first).project(camera);
       pairs[1].guide.getWorldPosition(second).project(camera);
       const spread = Math.hypot((first.x - second.x) * camera.aspect, first.y - second.y);

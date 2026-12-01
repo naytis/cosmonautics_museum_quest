@@ -14,8 +14,8 @@ const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = `
   <main class="shell">
     <section id="landing" class="intro" aria-labelledby="mission-title">
-      <h1 id="mission-title">Последний сеанс связи</h1>
-      <p class="mission-intro">Найди в музее три карточки экспонатов и отсканируй их камерой. Выполни задание на каждой станции и собери улики. Восстанови маршрут экипажа в бортовом журнале, чтобы получить скачиваемую наклейку.</p>
+      <h1 id="mission-title">Последний сеанс <span class="title-accent">связи</span></h1>
+      <p class="mission-intro">Найди в музее три карточки экспонатов и отсканируй их камерой. Выполни задание на каждой станции и собери улики. Восстанови маршрут экипажа в бортовом журнале, чтобы получить награду.</p>
       <div class="sim-controls intro-actions">
         <button type="button" data-start-ar>Начать AR-квест</button>
         <button type="button" data-start-simulation>Пройти без камеры</button>
@@ -144,7 +144,7 @@ function refreshJournal() {
   journal.querySelector('[data-evidence]')!.innerHTML = stations.map(station => {
     const revealed = hasClue(station.id);
     landing.querySelector<HTMLElement>(`[data-station-status="${station.id}"]`)!.hidden = !revealed;
-    return `<li>${station.evidence}<strong>${revealed ? station.result : 'Ожидает расшифровки'}</strong></li>`;
+    return `<li${revealed ? ' data-revealed' : ''}>${station.evidence}<strong>${revealed ? station.result : 'Ожидает расшифровки'}</strong></li>`;
   }).join('');
 }
 

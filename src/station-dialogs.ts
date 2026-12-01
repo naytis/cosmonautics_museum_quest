@@ -6,7 +6,7 @@ import type { mountCapsule, mountStarMap } from './exhibits';
 import type { SatelliteControls } from './satellite';
 
 const instructions = {
-  satellite: 'Коснись каждого солнечного крыла, чтобы его раскрыть.',
+  satellite: 'Коснись каждой солнечной панели, чтобы раскрыть её.',
   capsule: 'Проведи пальцем вверх по экрану, чтобы открыть разрез.',
   'star-map': 'Наведи камеру на табличку со стороны её нижнего края. Вращай скопление пальцем, пока четыре звезды не совпадут с метками.',
 };
@@ -29,8 +29,8 @@ const controls = {
 const simulationControls = {
   satellite: `
     <div class="sim-controls" data-open-wings>
-      <button type="button" data-wing="left">Раскрыть левое крыло</button>
-      <button type="button" data-wing="right">Раскрыть правое крыло</button>
+      <button type="button" data-wing="left">Раскрыть левую панель</button>
+      <button type="button" data-wing="right">Раскрыть правую панель</button>
     </div>
     <div data-aim-controls hidden>
       <div class="aim-pad" data-aim-pad role="group" aria-label="Наведение панелей по двум осям" aria-disabled="true" tabindex="-1">
@@ -49,7 +49,7 @@ const simulationControls = {
 };
 
 const simulationInstructions = {
-  satellite: 'Раскрой оба солнечных крыла.',
+  satellite: 'Раскрой обе солнечные панели.',
   capsule: 'Открой разрез и найди слой, который защищает капсулу при входе в атмосферу.',
   'star-map': 'Вращай скопление мышью, пальцем или клавишами со стрелками. Совмести все четыре звезды с метками той же формы и ненадолго удержи положение.',
 };
@@ -108,7 +108,7 @@ export function bindStations(
     const button = wingButtons?.querySelector<HTMLButtonElement>(`[data-wing="${wing}"]`);
     if (button) button.disabled = true;
     satelliteControls.deploy(wing);
-    report('satellite', 'Крыло раскрывается…');
+    report('satellite', 'Панель раскрывается…');
   }
   wingButtons?.querySelectorAll<HTMLButtonElement>('[data-wing]').forEach(button => {
     button.addEventListener('click', () => deploy(button.dataset.wing === 'left' ? 'left' : 'right'), { signal });
@@ -224,12 +224,12 @@ export function bindStations(
                 aimControls.hidden = false;
                 instruct(id, 'Передвигай точку по площадке, чтобы направить панели на Солнце. Удерживай положение до полной зарядки.');
               } else {
-                instruct(id, 'Веди пальцем по экрану, чтобы направить панели на Солнце. Удерживай положение до полной зарядки.');
+                instruct(id, 'Веди пальцем по экрану, чтобы повернуть синие стороны панелей к Солнцу. Удерживай положение до полной зарядки.');
               }
               sync();
               report(id, '');
             } else {
-              report(id, 'Одно крыло раскрыто.');
+              report(id, 'Одна панель раскрыта.');
             }
           },
           chargeChanged(value) {
