@@ -126,7 +126,7 @@ export function bindStations(
       return;
     }
     if (!chartSolved) return { move(dx, dy) { chartControls?.rotate(-dx * .007, dy * .007); } };
-  }, factor => ar.zoom(factor));
+  });
   viewport.addEventListener('keydown', event => {
     if (active !== 'star-map' || chartSolved) return;
     const step = event.shiftKey ? .16 : .04;

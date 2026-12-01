@@ -20,7 +20,7 @@ const sides = ['left', 'right'] as const;
 const degrees = Math.PI / 180;
 const sunPosition = new Vector3(3.15, 2.50, -2.2);
 const lightDirection = sunPosition.clone().normalize();
-const chargeTolerance = Math.cos(7 * degrees);
+const chargeTolerance = Math.cos(12 * degrees);
 
 export async function mountSatellite(
   ar: ArSession, signal: AbortSignal, events: Events,

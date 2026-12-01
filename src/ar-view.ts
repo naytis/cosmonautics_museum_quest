@@ -1,5 +1,5 @@
 import {
-  AmbientLight, Box3, DirectionalLight, Group, MathUtils, Matrix4, PerspectiveCamera, Raycaster, Scene,
+  AmbientLight, Box3, DirectionalLight, Group, Matrix4, PerspectiveCamera, Raycaster, Scene,
   SRGBColorSpace, Vector2, Vector3, WebGLRenderer, type Object3D,
 } from 'three';
 import type { StationId } from './mission';
@@ -40,7 +40,6 @@ export type ArSession = {
   camera: PerspectiveCamera;
   mount(id: StationId, content: Group, frame: Frame): void;
   pick<T>(point: TouchPoint, parts: readonly (readonly [T, Object3D])[]): T | null;
-  zoom(factor: number): void;
 };
 
 type Target = {
@@ -51,7 +50,6 @@ type Target = {
   offset: Matrix4;
   tracked: boolean;
   frame?: Frame;
-  content?: Group;
 };
 
 export async function startArSession(
@@ -233,11 +231,10 @@ export async function startArSession(
         content.rotation.x = Math.PI / 2;
         content.scale.setScalar(anchor.scale);
         anchor.group.add(content);
-        anchor.content = content;
         anchor.frame = frame;
       },
       pick<T>(point: TouchPoint, parts: readonly (readonly [T, Object3D])[]) {
-        if (!active?.content) return null;
+        if (!active?.frame) return null;
         const rect = host.getBoundingClientRect();
         pointer.set((point.x - rect.left) / rect.width * 2 - 1, 1 - (point.y - rect.top) / rect.height * 2);
         scene.updateMatrixWorld(true);
@@ -265,11 +262,6 @@ export async function startArSession(
           }
         }
         return picked;
-      },
-      zoom(factor) {
-        if (!active?.content || !Number.isFinite(factor) || factor <= 0) return;
-        const baseScale = active.scale;
-        active.content.scale.setScalar(MathUtils.clamp(active.content.scale.x * factor, baseScale * .65, baseScale * 1.65));
       },
     };
   } catch (error) {

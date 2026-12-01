@@ -80,8 +80,8 @@ export async function mountCapsule(
   }
 }
 
-const startRotation = { horizontal: .47, vertical: -.31 };
-const holdSeconds = .65;
+const startRotation = { horizontal: .68, vertical: -.46 };
+const holdSeconds = .55;
 type ChartEvents = {
   matched(count: number): void;
   revealStarted(): void;
@@ -126,7 +126,7 @@ export async function mountStarMap(
         return;
       }
       mixer.update(dt);
-      // Preserve the intended frontal projection as the visitor moves closer or rescales the chart.
+      // Preserve the intended frontal alignment at different distances from the marker.
       const planeHeight = pairs[0].guide.position.y;
       const distance = Math.max(2, scene.worldToLocal(camera.getWorldPosition(eye)).y);
       for (const { node, rest } of restPositions) {
@@ -141,7 +141,7 @@ export async function mountStarMap(
       pairs[0].guide.getWorldPosition(first).project(camera);
       pairs[1].guide.getWorldPosition(second).project(camera);
       const spread = Math.hypot((first.x - second.x) * camera.aspect, first.y - second.y);
-      const tolerance = spread * .048;
+      const tolerance = spread * .065;
       let matches = 0;
       for (const { billboard, guide, star } of pairs) {
         star.getWorldQuaternion(parentRotation).invert();
