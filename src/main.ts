@@ -92,7 +92,7 @@ app.innerHTML = `
     <section class="finale-reward" data-final-reward hidden aria-labelledby="reward-title">
       <h3 id="reward-title" tabindex="-1">Маршрут восстановлен!</h3>
       <p>Последний сеанс связи расшифрован. Забери наклейку экипажа на память.</p>
-      <img data-sticker width="240" height="240" alt="Временный макет наклейки">
+      <img data-sticker width="240" height="240" alt="Нашивка «Орбита» с капсулой на красной орбите">
       <p>Покажи наклейку на кассе музея, чтобы получить сувенир или скидку на сувениры.</p>
       <p><a class="sticker-download" href="${stickerUrl}" download="posledniy-seans-svyazi.png">Скачать наклейку (PNG)</a></p>
       <button type="button" data-back-to-clues>К уликам</button>
