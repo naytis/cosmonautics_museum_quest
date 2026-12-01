@@ -18,8 +18,8 @@ export type SatelliteControls = {
 
 const sides = ['left', 'right'] as const;
 const degrees = Math.PI / 180;
-const satelliteScale = 3;
-const sunPosition = new Vector3(3.15, 2.50, -2.2);
+const satelliteScale = 2;
+const sunPosition = new Vector3(9.45, 7.5, -6.6);
 const lightDirection = sunPosition.clone().normalize();
 const chargeTolerance = Math.cos(12 * degrees);
 
@@ -29,7 +29,7 @@ export async function mountSatellite(
   const { group, assets: [satellite, sun] } = await loadExhibits([satelliteUrl, sunUrl], signal);
   try {
     satellite.scene.scale.multiplyScalar(satelliteScale);
-    sun.scene.position.copy(sunPosition).multiplyScalar(satelliteScale);
+    sun.scene.position.copy(sunPosition);
     sun.scene.scale.setScalar(.71);
     const corona = findNode(sun.scene, 'Корона · поворот к камере');
     const pivots = {

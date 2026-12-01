@@ -30,7 +30,7 @@ type BrowserMindAR = {
 
 const placements: { id: StationId; scale: number; lift: number }[] = [
   { id: 'satellite', scale: .13, lift: .115 },
-  { id: 'capsule', scale: .51, lift: .015 },
+  { id: 'capsule', scale: .34, lift: .015 },
   { id: 'star-map', scale: 1.5 / 2.58, lift: -.02 / 2.58 },
 ];
 
