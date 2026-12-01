@@ -69,7 +69,6 @@ export async function mountCapsule(
     return {
       showSection: () => play(explode),
       startDescent: () => play(reassemble),
-      hitCapsule(point: TouchPoint) { return ar.pick(point, [['shell', shell]]) !== null; },
       pickLayer(point: TouchPoint) {
         return ar.pick(point, [['shell', shell], ['insulation', insulation], ['shield', shield]] as const);
       },

@@ -7,7 +7,7 @@ import type { SatelliteControls } from './satellite';
 
 const instructions = {
   satellite: 'Коснись каждого солнечного крыла, чтобы его раскрыть.',
-  capsule: 'Проведи пальцем вверх по капсуле, чтобы открыть разрез.',
+  capsule: 'Проведи пальцем вверх по экрану, чтобы открыть разрез.',
   'star-map': 'Наведи камеру на табличку со стороны её нижнего края. Вращай скопление пальцем, пока четыре звезды не совпадут с метками.',
 };
 
@@ -155,22 +155,20 @@ export function bindStations(
   const cancelGestures = bindGestures(viewport, signal, point => {
     if (!active || !ready.has(active)) return;
     if (active === 'satellite') {
-      const wing = satelliteControls?.pickWing(point);
-      if (!wing) return;
-      return {
-        move(dx, dy) {
-          if (!bothOpen || simulation) return;
+      if (bothOpen) {
+        if (simulation) return;
+        return { move(dx, dy) {
           turn = Math.max(-75, Math.min(75, turn + dx * .6));
           tilt = Math.max(-50, Math.min(50, tilt - dy * .6));
           satelliteControls?.setAim(turn, tilt);
-        },
-        end(_dx, _dy, dragged) {
-          if (!dragged) deploy(wing);
-        },
-      };
+        } };
+      }
+      const wing = satelliteControls?.pickWing(point);
+      if (!wing) return;
+      return { end(_dx, _dy, dragged) { if (!dragged) deploy(wing); } };
     }
     if (active === 'capsule') {
-      if (capsulePhase === 'closed' && capsuleControls?.hitCapsule(point)) {
+      if (capsulePhase === 'closed') {
         return { end(dx, dy) {
           if (dy > -32 || -dy < Math.abs(dx) * .7) return;
           showSection();
@@ -204,9 +202,10 @@ export function bindStations(
       panels[id].hidden = id !== shown;
       fieldset(id).disabled = active !== id || !ready.has(id);
     }
-    const canRotate = active === 'star-map' && ready.has('star-map') && !chartSolved;
-    viewport.classList.toggle('orbit-view', canRotate);
-    viewport.tabIndex = canRotate ? 0 : -1;
+    const canRotateStars = active === 'star-map' && ready.has('star-map') && !chartSolved;
+    const canAimPanels = active === 'satellite' && ready.has('satellite') && bothOpen && !simulation;
+    viewport.classList.toggle('orbit-view', canRotateStars || canAimPanels);
+    viewport.tabIndex = canRotateStars ? 0 : -1;
     reset.disabled = chartSolved;
     aimPad?.setEnabled(active === 'satellite' && bothOpen);
   }
@@ -224,10 +223,10 @@ export function bindStations(
                 wingButtons.hidden = true;
                 aimControls.hidden = false;
                 instruct(id, 'Передвигай точку по площадке, чтобы направить панели на Солнце. Удерживай положение до полной зарядки.');
-                sync();
               } else {
-                instruct(id, 'Потяни за любое крыло, чтобы направить панели на Солнце. Удерживай положение до полной зарядки.');
+                instruct(id, 'Веди пальцем по экрану, чтобы направить панели на Солнце. Удерживай положение до полной зарядки.');
               }
+              sync();
               report(id, '');
             } else {
               report(id, 'Одно крыло раскрыто.');

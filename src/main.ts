@@ -244,7 +244,7 @@ async function start() {
     ]);
     const ar = await startArSession(viewport, attempt.signal, id => {
       target = id;
-      status.textContent = id ? 'Табличка распознана.' : 'Табличка вне кадра. Наведи камеру на любую табличку.';
+      status.textContent = id ? 'Табличка распознана.' : 'Трекинг таблички потерян.';
       panels?.select(id);
     });
     attempt.signal.throwIfAborted();

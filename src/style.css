@@ -8,6 +8,21 @@ body {
 }
 
 .shell { width: min(100% - 2rem, 760px); margin-inline: auto; }
+body:has(.intro:not([hidden])) {
+  min-height: 100dvh;
+  color: #f2f6ff;
+  background-color: #080e1b;
+  /* Jeremy Thomas, Colorful galaxy, CC0 1.0.
+     https://commons.wikimedia.org/wiki/File:Colorful_galaxy_(Unsplash).jpg */
+  background-image:
+    linear-gradient(90deg, #080e1bfa 3%, #080e1beb 32%, #080e1b70 72%, #080e1b24),
+    linear-gradient(0deg, #080e1b 0%, transparent 52%),
+    url('./media/starfield.webp');
+  background-position: center, center, 62% center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+.shell:has(> .intro:not([hidden])) { width: min(100% - 2rem, 1000px); }
 .scanner-header, .sim-controls {
   display: flex;
   flex-wrap: wrap;
@@ -27,11 +42,34 @@ h1 { font-size: clamp(1.7rem, 5vw, 2.4rem); }
 h2 { font-size: 1.4rem; }
 h3 { font-size: 1.12rem; }
 p { margin: .45rem 0 .75rem; }
-.intro, .route { padding-block: 1.2rem; }
-.route { border-top: 1px solid #ccc; margin-top: 1.25rem; }
+.intro { padding-block: clamp(2.5rem, 10vh, 7rem) 2rem; }
+.intro h1 { max-width: 15ch; font-size: clamp(2.35rem, 6vw, 4.25rem); letter-spacing: -.035em; text-wrap: balance; }
+.intro > p:not(.finale-hint) { max-width: 44ch; margin-block: 1rem 1.35rem; color: #cad7e9; }
+.intro .sim-controls { max-width: 36rem; gap: .6rem; }
+.intro button {
+  background: #101a2cea;
+  color: #f2f6ff;
+  border: 1px solid #8195b4;
+  border-radius: .4rem;
+  padding-inline: .85rem;
+}
+.intro [data-start-ar] { background: #dceaff; color: #10233d; border-color: #dceaff; font-weight: 650; }
+.intro button:enabled:hover { border-color: #fff; box-shadow: 0 0 0 1px #fff6; }
+.intro button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.intro button:disabled { opacity: .6; }
+.route { max-width: 31rem; border-top: 1px solid #7585a5; margin-top: 1.65rem; padding-block: 1.25rem; }
 .station-list { margin: .7rem 0 0; padding-left: 1.5rem; }
 .station-list li { margin-bottom: .35rem; }
-[data-station-status] { color: #555; }
+[data-station-status] { color: #b7d9ff; }
+
+@media (max-width: 600px) {
+  body:has(.intro:not([hidden])) {
+    background-image:
+      linear-gradient(180deg, #080e1bb0 0%, #080e1bea 62%, #080e1b 100%),
+      url('./media/starfield.webp');
+    background-position: center, 61% center;
+  }
+}
 
 button { font: inherit; padding: .4rem .7rem; min-height: 44px; cursor: pointer; }
 button:disabled { cursor: default; }
@@ -40,7 +78,8 @@ button:disabled { cursor: default; }
   max-height: calc(100dvh - 1.5rem);
   padding: 1rem;
   border: 1px solid #777;
-  color: inherit;
+  color: #202124;
+  background: #fff;
 }
 .dialog::backdrop { background: #0007; }
 .dialog-header { display: flex; justify-content: space-between; align-items: baseline; gap: .45rem; }
