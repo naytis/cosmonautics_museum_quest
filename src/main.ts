@@ -5,17 +5,21 @@ import type { bindStations } from './station-dialogs';
 import stickerUrl from './media/mission-sticker.png?url';
 
 const finaleHint = '<p class="finale-hint" data-finale-hint role="status"></p>';
+const compactStationNames: Record<StationId, string> = {
+  satellite: 'Спутник',
+  capsule: 'Капсула',
+  'star-map': 'Карта',
+};
 const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = `
   <main class="shell">
     <section id="landing" class="intro" aria-labelledby="mission-title">
       <h1 id="mission-title">Последний сеанс связи</h1>
-      <p>Музейный квест о пропавшем маршруте экипажа. Исследуй три экспоната и собери улики.</p>
-      <div class="sim-controls">
+      <p class="mission-intro">Найди в музее три карточки экспонатов и отсканируй их камерой. Выполни задание на каждой станции и собери улики. Восстанови маршрут экипажа в бортовом журнале, чтобы получить скачиваемую наклейку.</p>
+      <div class="sim-controls intro-actions">
         <button type="button" data-start-ar>Начать AR-квест</button>
         <button type="button" data-start-simulation>Пройти без камеры</button>
         <button type="button" data-journal aria-haspopup="dialog">Бортовой журнал <span data-count>0/3</span></button>
-        <button type="button" data-reset-progress disabled>Сбросить прогресс</button>
       </div>
       ${finaleHint}
       <section class="route" aria-labelledby="route-title">
@@ -25,6 +29,7 @@ app.innerHTML = `
             <li>${name} <span data-station-status="${id}" hidden>· улика найдена</span></li>`).join('')}
         </ol>
       </section>
+      <button type="button" data-reset-progress disabled>Сбросить прогресс</button>
     </section>
 
     <section id="simulation" class="simulation" aria-labelledby="simulation-title" hidden>
@@ -34,8 +39,11 @@ app.innerHTML = `
         <button type="button" data-journal aria-haspopup="dialog">Бортовой журнал <span data-count>0/3</span></button>
       </div>
       ${finaleHint}
-      <nav class="sim-controls simulation-actions" aria-label="Станции квеста">
-        ${stations.map(({ id, name }) => `<button type="button" data-choose-station="${id}" aria-pressed="false">${name}</button>`).join('')}
+      <nav class="sim-controls simulation-actions simulation-stations" aria-label="Станции квеста">
+        ${stations.map(({ id, name }) => `
+          <button type="button" data-choose-station="${id}" aria-label="${name}" aria-pressed="false">
+            <span class="station-name-full">${name}</span><span class="station-name-compact">${compactStationNames[id]}</span>
+          </button>`).join('')}
       </nav>
       <div class="sim-viewport simulation-canvas" data-viewport tabindex="-1" role="group" aria-label="Интерактивная 3D-модель">
         <p class="sim-loader" data-loader role="status">Загружаем 3D-сцену…</p>
@@ -48,7 +56,7 @@ app.innerHTML = `
         <button type="button" data-stop-ar>Закрыть камеру</button>
         <button type="button" data-journal aria-haspopup="dialog">Журнал <span data-count>0/3</span></button>
       </div>
-      <div class="sim-viewport" data-viewport tabindex="-1" role="group" aria-label="Камера и управление звёздным скоплением">
+      <div class="sim-viewport" data-viewport tabindex="-1" role="group" aria-label="Камера и управление экспонатами">
         <p class="sim-loader" data-loader role="status">Запускаем камеру…</p>
       </div>
       <div class="scanner-panel">

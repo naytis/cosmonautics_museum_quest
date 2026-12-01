@@ -44,8 +44,8 @@ h3 { font-size: 1.12rem; }
 p { margin: .45rem 0 .75rem; }
 .intro { padding-block: clamp(2.5rem, 10vh, 7rem) 2rem; }
 .intro h1 { max-width: 15ch; font-size: clamp(2.35rem, 6vw, 4.25rem); letter-spacing: -.035em; text-wrap: balance; }
-.intro > p:not(.finale-hint) { max-width: 44ch; margin-block: 1rem 1.35rem; color: #cad7e9; }
-.intro .sim-controls { max-width: 36rem; gap: .6rem; }
+.mission-intro { max-width: 47ch; margin-block: 1rem 1.35rem; color: #cad7e9; }
+.intro-actions { max-width: 36rem; gap: .6rem; }
 .intro button {
   background: #101a2cea;
   color: #f2f6ff;
@@ -57,19 +57,11 @@ p { margin: .45rem 0 .75rem; }
 .intro button:enabled:hover { border-color: #fff; box-shadow: 0 0 0 1px #fff6; }
 .intro button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .intro button:disabled { opacity: .6; }
+.intro [data-reset-progress] { background: transparent; border-color: transparent; color: #c4d2e8; }
 .route { max-width: 31rem; border-top: 1px solid #7585a5; margin-top: 1.65rem; padding-block: 1.25rem; }
 .station-list { margin: .7rem 0 0; padding-left: 1.5rem; }
 .station-list li { margin-bottom: .35rem; }
 [data-station-status] { color: #b7d9ff; }
-
-@media (max-width: 600px) {
-  body:has(.intro:not([hidden])) {
-    background-image:
-      linear-gradient(180deg, #080e1bb0 0%, #080e1bea 62%, #080e1b 100%),
-      url('./media/starfield.webp');
-    background-position: center, 61% center;
-  }
-}
 
 button { font: inherit; padding: .4rem .7rem; min-height: 44px; cursor: pointer; }
 button:disabled { cursor: default; }
@@ -102,6 +94,7 @@ button:disabled { cursor: default; }
 .simulation { padding-block: 1.2rem; }
 .simulation-actions { margin-block: .8rem; }
 .simulation-actions [aria-pressed="true"] { border-color: #202124; background: #e2e5e9; font-weight: 600; }
+.station-name-compact { display: none; }
 .simulation-canvas {
   position: relative;
   height: clamp(16rem, 49dvh, 30rem);
@@ -134,11 +127,12 @@ button:disabled { cursor: default; }
   position: absolute;
   z-index: 2;
   bottom: max(.55rem, env(safe-area-inset-bottom));
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(calc(100% - 1.2rem - env(safe-area-inset-left) - env(safe-area-inset-right)), 34rem);
+  inset-inline: max(.6rem, env(safe-area-inset-left)) max(.6rem, env(safe-area-inset-right));
+  max-width: 34rem;
+  margin-inline: auto;
   max-height: 40dvh;
   overflow: auto;
+  overscroll-behavior: contain;
   padding: .5rem .7rem;
   background: #fff;
   border: 1px solid #888;
@@ -176,4 +170,69 @@ button:disabled { cursor: default; }
   margin-inline: auto;
 }
 .sticker-download { display: inline-flex; min-height: 44px; align-items: center; }
+
+@media (max-width: 600px) {
+  body:has(.intro:not([hidden])) {
+    background-image:
+      linear-gradient(180deg, #080e1bb0 0%, #080e1bea 62%, #080e1b 100%),
+      url('./media/starfield.webp');
+    background-position: center, 61% center;
+  }
+  .shell, .shell:has(> .intro:not([hidden])) {
+    width: auto;
+    margin-inline: max(1rem, env(safe-area-inset-left)) max(1rem, env(safe-area-inset-right));
+  }
+  .intro, .simulation {
+    padding-top: max(1.7rem, calc(env(safe-area-inset-top) + .75rem));
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+  .intro h1 { font-size: clamp(2rem, 8.5vw, 2.85rem); }
+  .mission-intro { margin-block: .8rem 1rem; }
+  .intro-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
+  .intro-actions [data-start-ar] { grid-column: 1 / -1; min-height: 50px; }
+  .intro-actions button { padding-inline: .5rem; }
+  .route { margin-top: 1.25rem; padding-block: .9rem .35rem; }
+  .station-list li { margin-bottom: .45rem; }
+  .simulation-stations {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .45rem;
+  }
+  .simulation-stations button { padding-inline: .35rem; }
+  .station-name-full { display: none; }
+  .station-name-compact { display: inline; }
+  .simulation-canvas { height: clamp(13rem, 40dvh, 23rem); }
+  .dialog {
+    max-height: calc(100dvh - max(.75rem, env(safe-area-inset-top)) - max(.75rem, env(safe-area-inset-bottom)));
+    padding: 0 .85rem .85rem;
+    overscroll-behavior: contain;
+  }
+  .dialog-header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    align-items: center;
+    padding-block: .7rem .45rem;
+    background: #fff;
+  }
+  .dialog-header h2 { font-size: 1.2rem; }
+  .finale-form select { width: 100%; }
+  .scanner-panel { max-height: 34dvh; border-radius: .65rem; }
+  .scanner-panel p:not(.tracking-status) { line-height: 1.35; }
+  .scanner-panel section:has([data-clue]:not([hidden])) [data-instruction],
+  .scanner-panel [data-reset]:disabled { display: none; }
+}
+
+@media (max-height: 480px) and (orientation: landscape) {
+  .scanner-panel {
+    inset-inline-start: auto;
+    width: min(42%, 20rem);
+    max-height: max(5rem, calc(100dvh - max(.6rem, env(safe-area-inset-top)) - max(.55rem, env(safe-area-inset-bottom)) - 58px));
+    margin: 0;
+  }
+}
 [hidden] { display: none !important; }
