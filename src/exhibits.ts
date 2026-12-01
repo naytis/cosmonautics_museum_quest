@@ -128,15 +128,18 @@ export async function mountStarMap(
         return;
       }
       mixer.update(dt);
-      // Preserve the intended frontal alignment at different distances from the marker.
+      // Keep each reference star on the ray through its guide at the solved rotation.
       const planeHeight = pairs[0].guide.position.y;
-      const distance = Math.max(2, scene.worldToLocal(camera.getWorldPosition(eye)).y);
+      scene.worldToLocal(camera.getWorldPosition(eye));
+      const distance = Math.max(2, eye.y);
       for (const { node, rest } of restPositions) {
         const height = rest.y + starField.position.y;
         const original = (referenceHeight - height) / (referenceHeight - planeHeight);
         const corrected = (distance - height) / (distance - planeHeight);
-        node.position.x = (rest.x + starField.position.x) * corrected / original - starField.position.x;
-        node.position.z = (rest.z + starField.position.z) * corrected / original - starField.position.z;
+        node.position.x = (rest.x + starField.position.x) * corrected / original
+          + eye.x * (1 - corrected) - starField.position.x;
+        node.position.z = (rest.z + starField.position.z) * corrected / original
+          + eye.z * (1 - corrected) - starField.position.z;
       }
       fieldRotation.set(rotation.vertical, 0, rotation.horizontal);
       starField.quaternion.setFromEuler(fieldRotation);

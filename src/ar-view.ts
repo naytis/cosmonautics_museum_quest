@@ -32,7 +32,7 @@ type BrowserMindAR = {
 
 const placements: { id: StationId; scale: number; lift: number }[] = [
   { id: 'satellite', scale: .13, lift: .115 },
-  { id: 'capsule', scale: .34, lift: .015 },
+  { id: 'capsule', scale: .255, lift: .015 },
   { id: 'star-map', scale: 1.5 / 2.58, lift: -.02 / 2.58 },
 ];
 
@@ -250,7 +250,7 @@ export async function startArSession(
         const anchor = anchors.find(item => item.id === id);
         if (!anchor || anchor.frame) throw new Error(`Станция уже подключена или отсутствует: ${id}`);
         content.position.z = anchor.lift;
-        content.rotation.x = Math.PI / 2;
+        content.rotation.x = id === 'star-map' ? Math.PI / 4 : Math.PI / 2;
         content.scale.setScalar(anchor.scale);
         anchor.group.add(content);
         anchor.frame = frame;

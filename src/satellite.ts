@@ -19,9 +19,10 @@ export type SatelliteControls = {
 const sides = ['left', 'right'] as const;
 const degrees = Math.PI / 180;
 const satelliteScale = 2;
-const sunPosition = new Vector3(9.45, 7.5, -6.6);
+const sunPosition = new Vector3(3.15, 2.5, -2.2);
 const lightDirection = sunPosition.clone().normalize();
 const chargeTolerance = Math.cos(12 * degrees);
+const arSunDistance = 1.35;
 
 export async function mountSatellite(
   ar: ArSession, signal: AbortSignal, events: Events, simulation = false,
@@ -29,7 +30,7 @@ export async function mountSatellite(
   const { group, assets: [satellite, sun] } = await loadExhibits([satelliteUrl, sunUrl], signal);
   try {
     if (!simulation) satellite.scene.scale.multiplyScalar(satelliteScale);
-    sun.scene.position.copy(sunPosition).multiplyScalar(simulation ? 1 / 3 : 1);
+    sun.scene.position.copy(sunPosition);
     sun.scene.scale.setScalar(.71);
     const corona = findNode(sun.scene, 'Корона · поворот к камере');
     const pivots = {
@@ -63,10 +64,38 @@ export async function mountSatellite(
     const panelNormal = new Vector3(0, 1, 0);
     const panelRotation = new Quaternion();
     const worldRotation = new Quaternion();
+    const projectedSun = new Vector3();
+    let sunDistance = arSunDistance;
+
+    function fitsCamera(distance: number) {
+      projectedSun.copy(sunPosition).multiplyScalar(distance)
+        .applyMatrix4(group.matrixWorld).project(ar.camera);
+      return Math.abs(projectedSun.x) <= .72 && projectedSun.y >= -.47 && projectedSun.y <= .72
+        && Math.abs(projectedSun.z) <= 1;
+    }
+
+    function fitSun(dt: number) {
+      group.updateWorldMatrix(true, false);
+      let limit = arSunDistance;
+      if (!fitsCamera(limit)) {
+        let near = .5;
+        let far = limit;
+        // Bring the Sun in along the same ray so that the aiming solution stays consistent.
+        for (let step = 0; step < 6; step++) {
+          const middle = (near + far) / 2;
+          if (fitsCamera(middle)) near = middle;
+          else far = middle;
+        }
+        limit = near;
+      }
+      sunDistance = Math.min(limit, sunDistance + dt);
+      sun.scene.position.copy(sunPosition).multiplyScalar(sunDistance);
+    }
 
     ar.mount('satellite', group, (dt, visible) => {
       if (!visible) return;
       mixer.update(dt);
+      if (!simulation) fitSun(dt);
       if (corona.parent) {
         corona.parent.getWorldQuaternion(worldRotation).invert();
         corona.quaternion.copy(worldRotation).multiply(ar.camera.quaternion);
