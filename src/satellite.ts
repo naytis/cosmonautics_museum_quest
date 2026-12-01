@@ -24,12 +24,12 @@ const lightDirection = sunPosition.clone().normalize();
 const chargeTolerance = Math.cos(12 * degrees);
 
 export async function mountSatellite(
-  ar: ArSession, signal: AbortSignal, events: Events,
+  ar: ArSession, signal: AbortSignal, events: Events, simulation = false,
 ): Promise<SatelliteControls> {
   const { group, assets: [satellite, sun] } = await loadExhibits([satelliteUrl, sunUrl], signal);
   try {
-    satellite.scene.scale.multiplyScalar(satelliteScale);
-    sun.scene.position.copy(sunPosition);
+    if (!simulation) satellite.scene.scale.multiplyScalar(satelliteScale);
+    sun.scene.position.copy(sunPosition).multiplyScalar(simulation ? 1 / 3 : 1);
     sun.scene.scale.setScalar(.71);
     const corona = findNode(sun.scene, 'Корона · поворот к камере');
     const pivots = {

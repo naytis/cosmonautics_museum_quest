@@ -1,4 +1,5 @@
 import { bindGestures } from './gestures';
+import { bindAimPad } from './aim-pad';
 import type { ArSession } from './ar-view';
 import { stations, type StationId } from './mission';
 import type { mountCapsule, mountStarMap } from './exhibits';
@@ -25,16 +26,44 @@ const controls = {
     </div>`,
 };
 
+const simulationControls = {
+  satellite: `
+    <div class="sim-controls" data-open-wings>
+      <button type="button" data-wing="left">Раскрыть левое крыло</button>
+      <button type="button" data-wing="right">Раскрыть правое крыло</button>
+    </div>
+    <div data-aim-controls hidden>
+      <div class="aim-pad" data-aim-pad role="group" aria-label="Наведение панелей по двум осям" aria-disabled="true" tabindex="-1">
+        <span class="aim-point" aria-hidden="true"></span>
+      </div>
+      <output data-aim-values>Поворот 0° · Наклон 0°</output>
+    </div>`,
+  capsule: `
+    <button type="button" data-section>Показать разрез</button>
+    <div class="sim-controls" data-layers hidden>
+      <button type="button" data-layer="shell">Корпус</button>
+      <button type="button" data-layer="insulation">Изоляция</button>
+      <button type="button" data-layer="shield">Теплозащитный экран</button>
+    </div>`,
+  'star-map': '',
+};
+
+const simulationInstructions = {
+  satellite: 'Раскрой оба солнечных крыла.',
+  capsule: 'Открой разрез и найди слой, который защищает капсулу при входе в атмосферу.',
+  'star-map': 'Вращай скопление мышью, пальцем или клавишами со стрелками. Совмести все четыре звезды с метками той же формы и ненадолго удержи положение.',
+};
+
 export function bindStations(
   host: HTMLElement, viewport: HTMLElement, ar: ArSession, signal: AbortSignal,
-  onClue: (id: StationId) => void,
+  onClue: (id: StationId) => void, simulation = false,
 ) {
   host.innerHTML = stations.map(({ id, name, result }) => `
     <section data-panel="${id}" hidden aria-labelledby="${id}-title">
       <h2 id="${id}-title">${name}</h2>
-      <p data-instruction>${instructions[id]}</p>
+      <p data-instruction>${(simulation ? simulationInstructions : instructions)[id]}</p>
       <p data-panel-status role="status">Загружаем модель…</p>
-      <fieldset class="station-controls" data-controls disabled>${controls[id]}</fieldset>
+      <fieldset class="station-controls" data-controls disabled>${simulation ? simulationControls[id] : ''}${controls[id]}</fieldset>
       <p data-clue role="status" hidden><strong>${result}</strong> — улика добавлена в журнал.</p>
     </section>`).join('');
   const panels = Object.fromEntries(stations.map(({ id }) =>
@@ -66,9 +95,37 @@ export function bindStations(
   let tilt = 0;
   const charge = satellite.querySelector<HTMLProgressElement>('progress')!;
   const percent = satellite.querySelector<HTMLOutputElement>('[data-percent]')!;
+  const wingButtons = satellite.querySelector<HTMLElement>('[data-open-wings]');
+  const aimControls = satellite.querySelector<HTMLElement>('[data-aim-controls]');
+  const aimPad = aimControls && bindAimPad(
+    aimControls.querySelector<HTMLDivElement>('[data-aim-pad]')!,
+    aimControls.querySelector<HTMLOutputElement>('[data-aim-values]')!,
+    (nextTurn, nextTilt) => satelliteControls?.setAim(nextTurn, nextTilt),
+  );
+  function deploy(wing: 'left' | 'right') {
+    if (!satelliteControls || wingStates[wing]) return;
+    wingStates[wing] = true;
+    const button = wingButtons?.querySelector<HTMLButtonElement>(`[data-wing="${wing}"]`);
+    if (button) button.disabled = true;
+    satelliteControls.deploy(wing);
+    report('satellite', 'Крыло раскрывается…');
+  }
+  wingButtons?.querySelectorAll<HTMLButtonElement>('[data-wing]').forEach(button => {
+    button.addEventListener('click', () => deploy(button.dataset.wing === 'left' ? 'left' : 'right'), { signal });
+  });
+
   let capsuleControls: Awaited<ReturnType<typeof mountCapsule>> | undefined;
   let capsulePhase: 'closed' | 'opening' | 'open' | 'descent' = 'closed';
+  const sectionButton = panels.capsule.querySelector<HTMLButtonElement>('[data-section]');
+  const layers = panels.capsule.querySelector<HTMLElement>('[data-layers]');
+  function showSection() {
+    if (!capsuleControls || capsulePhase !== 'closed') return;
+    capsulePhase = 'opening';
+    if (sectionButton) sectionButton.disabled = true;
+    capsuleControls.showSection();
+  }
   function chooseLayer(layer: 'shell' | 'insulation' | 'shield' | null) {
+    if (capsulePhase !== 'open') return;
     switch (layer) {
       case 'shell':
         report('capsule', 'Корпус придаёт капсуле форму. Ищи наружный слой у основания.');
@@ -78,11 +135,16 @@ export function bindStations(
         return;
       case 'shield':
         capsulePhase = 'descent';
-        instruct('capsule', 'Удерживай табличку в кадре до посадки.');
+        if (layers) layers.hidden = true;
+        instruct('capsule', simulation ? 'Проследи за спуском капсулы.' : 'Удерживай табличку в кадре до посадки.');
         report('capsule', 'Верно. Капсула собирается перед спуском.');
         capsuleControls?.startDescent();
     }
   }
+  sectionButton?.addEventListener('click', showSection, { signal });
+  layers?.querySelectorAll<HTMLButtonElement>('[data-layer]').forEach(button => {
+    button.addEventListener('click', () => chooseLayer(button.dataset.layer as 'shell' | 'insulation' | 'shield'), { signal });
+  });
 
   const chart = panels['star-map'];
   const matches = chart.querySelector<HTMLOutputElement>('[data-matches]')!;
@@ -97,16 +159,13 @@ export function bindStations(
       if (!wing) return;
       return {
         move(dx, dy) {
-          if (!bothOpen) return;
+          if (!bothOpen || simulation) return;
           turn = Math.max(-75, Math.min(75, turn + dx * .6));
           tilt = Math.max(-50, Math.min(50, tilt - dy * .6));
           satelliteControls?.setAim(turn, tilt);
         },
         end(_dx, _dy, dragged) {
-          if (dragged || wingStates[wing]) return;
-          wingStates[wing] = true;
-          satelliteControls?.deploy(wing);
-          report('satellite', 'Крыло раскрывается…');
+          if (!dragged) deploy(wing);
         },
       };
     }
@@ -114,8 +173,7 @@ export function bindStations(
       if (capsulePhase === 'closed' && capsuleControls?.hitCapsule(point)) {
         return { end(dx, dy) {
           if (dy > -32 || -dy < Math.abs(dx) * .7) return;
-          capsulePhase = 'opening';
-          capsuleControls?.showSection();
+          showSection();
         } };
       }
       if (capsulePhase === 'open') {
@@ -150,6 +208,7 @@ export function bindStations(
     viewport.classList.toggle('orbit-view', canRotate);
     viewport.tabIndex = canRotate ? 0 : -1;
     reset.disabled = chartSolved;
+    aimPad?.setEnabled(active === 'satellite' && bothOpen);
   }
 
   async function load(id: StationId) {
@@ -161,7 +220,14 @@ export function bindStations(
           wingOpened(_side, readyToAim) {
             bothOpen = readyToAim;
             if (bothOpen) {
-              instruct(id, 'Потяни за любое крыло, чтобы направить панели на Солнце. Удерживай положение до полной зарядки.');
+              if (wingButtons && aimControls) {
+                wingButtons.hidden = true;
+                aimControls.hidden = false;
+                instruct(id, 'Передвигай точку по площадке, чтобы направить панели на Солнце. Удерживай положение до полной зарядки.');
+                sync();
+              } else {
+                instruct(id, 'Потяни за любое крыло, чтобы направить панели на Солнце. Удерживай положение до полной зарядки.');
+              }
               report(id, '');
             } else {
               report(id, 'Одно крыло раскрыто.');
@@ -172,13 +238,17 @@ export function bindStations(
             percent.value = `${value}%`;
             if (value === 100) finish(id);
           },
-        });
+        }, simulation);
       } else {
         const { mountCapsule, mountStarMap } = await import('./exhibits');
         if (id === 'capsule') {
           capsuleControls = await mountCapsule(ar, signal, {
             sectionReady() {
               capsulePhase = 'open';
+              if (sectionButton && layers) {
+                sectionButton.hidden = true;
+                layers.hidden = false;
+              }
               instruct(id, 'Коснись слоя, который первым принимает нагрев при входе в атмосферу.');
             },
             descentStarted() { report(id, 'Капсула входит в атмосферу.'); },
@@ -209,7 +279,8 @@ export function bindStations(
       if (signal.aborted) return;
       loaded.delete(id);
       console.error(error);
-      report(id, 'Не удалось загрузить модель. Убери табличку из кадра и наведи камеру снова.');
+      report(id, simulation ? 'Не удалось загрузить модель. Выбери станцию ещё раз.'
+        : 'Не удалось загрузить модель. Убери табличку из кадра и наведи камеру снова.');
     }
   }
 

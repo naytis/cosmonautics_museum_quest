@@ -9,9 +9,10 @@ app.innerHTML = `
   <main class="shell">
     <section id="landing" class="intro" aria-labelledby="mission-title">
       <h1 id="mission-title">Последний сеанс связи</h1>
-      <p>Музейный квест о пропавшем маршруте экипажа. Наводи камеру на таблички экспонатов и собирай улики.</p>
+      <p>Музейный квест о пропавшем маршруте экипажа. Исследуй три экспоната и собери улики.</p>
       <div class="sim-controls">
         <button type="button" data-start-ar>Начать AR-квест</button>
+        <button type="button" data-start-simulation>Пройти без камеры</button>
         <button type="button" data-journal aria-haspopup="dialog">Бортовой журнал <span data-count>0/3</span></button>
         <button type="button" data-reset-progress disabled>Сбросить прогресс</button>
       </div>
@@ -22,6 +23,21 @@ app.innerHTML = `
             <li>${name} <span data-station-status="${id}" hidden>· улика найдена</span></li>`).join('')}
         </ol>
       </section>
+    </section>
+
+    <section id="simulation" class="simulation" aria-labelledby="simulation-title" hidden>
+      <h1 id="simulation-title">Квест без камеры</h1>
+      <div class="sim-controls simulation-actions">
+        <button type="button" data-stop-simulation>На главную</button>
+        <button type="button" data-journal aria-haspopup="dialog">Бортовой журнал <span data-count>0/3</span></button>
+      </div>
+      <nav class="sim-controls simulation-actions" aria-label="Станции квеста">
+        ${stations.map(({ id, name }) => `<button type="button" data-choose-station="${id}" aria-pressed="false">${name}</button>`).join('')}
+      </nav>
+      <div class="sim-viewport simulation-canvas" data-viewport tabindex="-1" role="group" aria-label="Интерактивная 3D-модель">
+        <p class="sim-loader" data-loader role="status">Загружаем 3D-сцену…</p>
+      </div>
+      <div class="simulation-panel" data-stations></div>
     </section>
 
     <section id="scanner" aria-label="AR-сканер" hidden>
@@ -76,6 +92,13 @@ const loader = scanner.querySelector<HTMLParagraphElement>('[data-loader]')!;
 const status = scanner.querySelector<HTMLParagraphElement>('[data-tracking]')!;
 const stationHost = scanner.querySelector<HTMLDivElement>('[data-stations]')!;
 const startButton = document.querySelector<HTMLButtonElement>('[data-start-ar]')!;
+const simulation = document.querySelector<HTMLElement>('#simulation')!;
+const simulationButton = landing.querySelector<HTMLButtonElement>('[data-start-simulation]')!;
+const stopSimulationButton = simulation.querySelector<HTMLButtonElement>('[data-stop-simulation]')!;
+const simulationViewport = simulation.querySelector<HTMLDivElement>('[data-viewport]')!;
+const simulationHost = simulation.querySelector<HTMLDivElement>('[data-stations]')!;
+const simulationLoader = simulation.querySelector<HTMLParagraphElement>('[data-loader]')!;
+const simulationChoices = simulation.querySelectorAll<HTMLButtonElement>('[data-choose-station]');
 const resetButton = landing.querySelector<HTMLButtonElement>('[data-reset-progress]')!;
 const stopButton = document.querySelector<HTMLButtonElement>('[data-stop-ar]')!;
 const journal = document.querySelector<HTMLDialogElement>('#journal')!;
@@ -115,12 +138,22 @@ function showJournal(view: 'overview' | 'form' | 'reward') {
   }
 }
 
+function markClue(id: StationId) {
+  saveClue(id);
+  refreshJournal();
+}
+
 function stop(focusStart: boolean) {
+  const wasSimulation = !simulation.hidden;
   session?.abort();
   session = undefined;
   stationHost.replaceChildren();
+  simulationHost.replaceChildren();
   viewport.classList.remove('orbit-view');
+  simulationViewport.classList.remove('orbit-view');
   viewport.tabIndex = -1;
+  simulationViewport.tabIndex = -1;
+  simulation.hidden = true;
   scanner.hidden = true;
   landing.hidden = false;
   document.body.classList.remove('scanning');
@@ -128,7 +161,49 @@ function stop(focusStart: boolean) {
     void document.exitFullscreen().catch(() => undefined);
   }
   ownsFullscreen = false;
-  if (focusStart) startButton.focus();
+  if (focusStart) (wasSimulation ? simulationButton : startButton).focus();
+}
+
+async function openSimulation() {
+  if (session) return;
+  const attempt = new AbortController();
+  const { signal } = attempt;
+  session = attempt;
+  landing.hidden = true;
+  simulation.hidden = false;
+  simulationLoader.textContent = 'Загружаем 3D-сцену…';
+  simulationLoader.hidden = false;
+  for (const choice of simulationChoices) {
+    choice.disabled = true;
+    choice.setAttribute('aria-pressed', 'false');
+  }
+  stopSimulationButton.focus();
+  try {
+    const [{ startSimulationView }, { bindStations: createPanels }] = await Promise.all([
+      import('./simulation-view'), import('./station-dialogs'),
+    ]);
+    signal.throwIfAborted();
+    const stage = startSimulationView(simulationViewport, signal);
+    const panels = createPanels(simulationHost, simulationViewport, stage.view, signal, markClue, true);
+    function select(id: StationId) {
+      for (const choice of simulationChoices) {
+        choice.setAttribute('aria-pressed', String(choice.dataset.chooseStation === id));
+      }
+      stage.select(id);
+      panels.select(id);
+    }
+    for (const choice of simulationChoices) {
+      choice.disabled = false;
+      choice.addEventListener('click', () => select(choice.dataset.chooseStation as StationId), { signal });
+    }
+    select(stations[0].id);
+    simulationLoader.hidden = true;
+  } catch (error) {
+    if (signal.aborted) return;
+    attempt.abort();
+    console.error(error);
+    simulationLoader.textContent = 'Не удалось запустить 3D-сцену. Вернись на главную и попробуй снова.';
+  }
 }
 
 async function start() {
@@ -140,7 +215,7 @@ async function start() {
   document.body.classList.add('scanning');
   if (!document.fullscreenElement && document.fullscreenEnabled && document.documentElement.requestFullscreen) {
     void document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => {
-      if (session) ownsFullscreen = true;
+      if (session === attempt) ownsFullscreen = true;
       else if (document.fullscreenElement === document.documentElement) return document.exitFullscreen();
     }).catch(() => undefined);
   }
@@ -160,10 +235,7 @@ async function start() {
       panels?.select(id);
     });
     attempt.signal.throwIfAborted();
-    panels = createPanels(stationHost, viewport, ar, attempt.signal, id => {
-      saveClue(id);
-      refreshJournal();
-    });
+    panels = createPanels(stationHost, viewport, ar, attempt.signal, markClue);
     panels.select(target);
     loader.hidden = true;
     if (!target) status.textContent = scanPrompt;
@@ -176,6 +248,8 @@ async function start() {
 }
 
 startButton.addEventListener('click', start);
+simulationButton.addEventListener('click', openSimulation);
+stopSimulationButton.addEventListener('click', () => stop(true));
 resetButton.addEventListener('click', () => {
   if (!window.confirm('Сбросить прогресс? Все найденные улики будут удалены.')) return;
   resetProgress();

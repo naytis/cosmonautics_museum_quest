@@ -1,4 +1,4 @@
-import { Group, LoopOnce, Mesh, type AnimationClip, type AnimationMixer, type Material, type Object3D } from 'three';
+import { Box3, Group, LoopOnce, Mesh, Raycaster, Vector2, Vector3, type PerspectiveCamera, type AnimationClip, type AnimationMixer, type Material, type Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export async function loadExhibits(urls: string[], signal: AbortSignal) {
@@ -52,4 +52,42 @@ export function disposeModel(root: Object3D) {
     }
     material.dispose();
   }
+}
+
+export type TouchPoint = { x: number; y: number };
+
+export function createPartPicker(host: HTMLElement, camera: PerspectiveCamera, scene: Object3D) {
+  const raycaster = new Raycaster();
+  const pointer = new Vector2();
+  const center = new Vector3();
+  const bounds = new Box3();
+  return function pick<T>(point: TouchPoint, parts: readonly (readonly [T, Object3D])[]) {
+    const rect = host.getBoundingClientRect();
+    pointer.set((point.x - rect.left) / rect.width * 2 - 1, 1 - (point.y - rect.top) / rect.height * 2);
+    scene.updateMatrixWorld(true);
+    camera.updateMatrixWorld();
+    raycaster.setFromCamera(pointer, camera);
+    let picked: T | null = null;
+    let depth = Infinity;
+    for (const [part, object] of parts) {
+      const hit = raycaster.intersectObject(object, true)[0];
+      if (hit && hit.distance < depth) {
+        picked = part;
+        depth = hit.distance;
+      }
+    }
+    if (picked !== null) return picked;
+
+    // Give small folded parts a touch target even when their silhouette is nearly edge-on.
+    let distance = 32;
+    for (const [part, object] of parts) {
+      bounds.setFromObject(object).getCenter(center).project(camera);
+      const pixels = Math.hypot((center.x - pointer.x) * rect.width / 2, (center.y - pointer.y) * rect.height / 2);
+      if (center.z >= -1 && center.z <= 1 && pixels < distance) {
+        picked = part;
+        distance = pixels;
+      }
+    }
+    return picked;
+  };
 }
