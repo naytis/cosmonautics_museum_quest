@@ -80,7 +80,7 @@ export async function mountCapsule(
   }
 }
 
-const startRotation = { horizontal: .68, vertical: -.46 };
+const startRotation = { horizontal: MathUtils.degToRad(150), vertical: MathUtils.degToRad(-45) };
 const holdSeconds = .55;
 type ChartEvents = {
   matched(count: number): void;
@@ -169,8 +169,8 @@ export async function mountStarMap(
     return {
       rotate(dx: number, dy: number) {
         if (solved) return;
-        rotation.horizontal = MathUtils.clamp(rotation.horizontal + dx, -.8, .8);
-        rotation.vertical = MathUtils.clamp(rotation.vertical + dy, -.65, .65);
+        rotation.horizontal += dx;
+        rotation.vertical = MathUtils.clamp(rotation.vertical + dy, -.85, .85);
       },
       reset() {
         if (!solved) Object.assign(rotation, startRotation);

@@ -1,6 +1,6 @@
 import './style.css';
 import { arErrorMessage } from './ar-ui';
-import { hasClue, saveClue, stations, type StationId } from './mission';
+import { hasClue, resetProgress, saveClue, stations, type StationId } from './mission';
 import type { bindStations } from './station-dialogs';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
@@ -12,6 +12,7 @@ app.innerHTML = `
       <div class="sim-controls">
         <button type="button" data-start-ar>Начать AR-квест</button>
         <button type="button" data-journal aria-haspopup="dialog">Бортовой журнал <span data-count>0/3</span></button>
+        <button type="button" data-reset-progress disabled>Сбросить прогресс</button>
       </div>
       <section class="route" aria-labelledby="route-title">
         <h2 id="route-title">Экспонаты</h2>
@@ -48,6 +49,7 @@ const loader = scanner.querySelector<HTMLParagraphElement>('[data-loader]')!;
 const status = scanner.querySelector<HTMLParagraphElement>('[data-tracking]')!;
 const stationHost = scanner.querySelector<HTMLDivElement>('[data-stations]')!;
 const startButton = document.querySelector<HTMLButtonElement>('[data-start-ar]')!;
+const resetButton = landing.querySelector<HTMLButtonElement>('[data-reset-progress]')!;
 const stopButton = document.querySelector<HTMLButtonElement>('[data-stop-ar]')!;
 const journal = document.querySelector<HTMLDialogElement>('#journal')!;
 const scanPrompt = 'Наведи камеру на любую из трёх табличек.';
@@ -56,6 +58,7 @@ let ownsFullscreen = false;
 
 function refreshJournal() {
   const found = stations.filter(({ id }) => hasClue(id)).length;
+  resetButton.disabled = found === 0;
   document.querySelectorAll('[data-count]').forEach(label => {
     label.textContent = `${found}/${stations.length}`;
   });
@@ -127,6 +130,12 @@ async function start() {
 }
 
 startButton.addEventListener('click', start);
+resetButton.addEventListener('click', () => {
+  if (!window.confirm('Сбросить прогресс? Все найденные улики будут удалены.')) return;
+  resetProgress();
+  refreshJournal();
+  startButton.focus();
+});
 stopButton.addEventListener('click', () => stop(true));
 window.addEventListener('pagehide', () => { if (session) stop(false); });
 document.querySelectorAll('[data-journal]').forEach(button => button.addEventListener('click', () => journal.showModal()));

@@ -44,3 +44,12 @@ export function saveClue(id: StationId) {
     // Continue with the in-memory result.
   }
 }
+
+export function resetProgress() {
+  clues.clear();
+  try {
+    localStorage.removeItem(storageKey);
+  } catch {
+    // Continue with the in-memory result.
+  }
+}
