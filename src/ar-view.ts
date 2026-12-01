@@ -30,8 +30,8 @@ type BrowserMindAR = {
 
 const placements: { id: StationId; scale: number; lift: number }[] = [
   { id: 'satellite', scale: .13, lift: .115 },
-  { id: 'capsule', scale: .17, lift: .015 },
-  { id: 'star-map', scale: 1 / 2.58, lift: -.02 / 2.58 },
+  { id: 'capsule', scale: .51, lift: .015 },
+  { id: 'star-map', scale: 1.5 / 2.58, lift: -.02 / 2.58 },
 ];
 
 type Frame = (dt: number, visible: boolean) => void;
