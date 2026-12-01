@@ -89,7 +89,7 @@ type ChartEvents = {
 };
 
 export async function mountStarMap(
-  ar: ArSession, signal: AbortSignal, events: ChartEvents,
+  ar: ArSession, signal: AbortSignal, events: ChartEvents, simulation = false,
 ) {
   const { group, assets: [{ scene, animations }] } = await loadExhibits([chartUrl], signal);
   try {
@@ -112,6 +112,8 @@ export async function mountStarMap(
     const second = new Vector3();
     const rotation = { ...startRotation };
     const fieldRotation = new Euler(0, 0, 0, 'ZXY');
+    const matchTolerance = simulation ? .065 : .085;
+    const holdTolerance = simulation ? matchTolerance : .105;
     let reported = -1;
     let hold = 0;
     let solved = false;
@@ -141,7 +143,7 @@ export async function mountStarMap(
       pairs[0].guide.getWorldPosition(first).project(camera);
       pairs[1].guide.getWorldPosition(second).project(camera);
       const spread = Math.hypot((first.x - second.x) * camera.aspect, first.y - second.y);
-      const tolerance = spread * .065;
+      const tolerance = spread * (hold > 0 ? holdTolerance : matchTolerance);
       let matches = 0;
       for (const { billboard, guide, star } of pairs) {
         star.getWorldQuaternion(parentRotation).invert();
@@ -159,7 +161,8 @@ export async function mountStarMap(
         reported = matches;
         events.matched(matches);
       }
-      hold = matches === pairs.length ? hold + dt : 0;
+      if (matches === pairs.length) hold += dt;
+      else hold = simulation ? 0 : Math.max(0, hold - dt * 2);
       if (hold >= holdSeconds) {
         solved = true;
         events.revealStarted();
@@ -173,7 +176,9 @@ export async function mountStarMap(
         rotation.vertical = MathUtils.clamp(rotation.vertical + dy, -.85, .85);
       },
       reset() {
-        if (!solved) Object.assign(rotation, startRotation);
+        if (solved) return;
+        hold = 0;
+        Object.assign(rotation, startRotation);
       },
     };
   } catch (error) {

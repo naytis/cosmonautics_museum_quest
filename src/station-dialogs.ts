@@ -268,7 +268,7 @@ export function bindStations(
               report(id, '');
               finish(id);
             },
-          });
+          }, simulation);
         }
       }
       signal.throwIfAborted();

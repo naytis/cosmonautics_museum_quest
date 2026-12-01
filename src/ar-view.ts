@@ -1,6 +1,6 @@
 import {
-  AmbientLight, DirectionalLight, Group, Matrix4, PerspectiveCamera, Scene,
-  SRGBColorSpace, Vector2, Vector3, WebGLRenderer, type Object3D,
+  AmbientLight, DirectionalLight, Group, Matrix4, PerspectiveCamera, Quaternion, Scene,
+  SRGBColorSpace, Vector3, WebGLRenderer, type Object3D,
 } from 'three';
 import type { StationId } from './mission';
 import { createPartPicker, disposeModel, type TouchPoint } from './scene-utils';
@@ -24,6 +24,8 @@ type BrowserMindAR = {
     maxTrack: number;
     warmupTolerance: number;
     missTolerance: number;
+    filterMinCF: number;
+    filterBeta: number;
     onUpdate(update: TrackingUpdate): void;
   }) => MindController;
 };
@@ -48,6 +50,8 @@ type Target = {
   lift: number;
   group: Group;
   offset: Matrix4;
+  targetPosition: Vector3;
+  targetRotation: Quaternion;
   tracked: boolean;
   frame?: Frame;
 };
@@ -87,12 +91,17 @@ export async function startArSession(
     group.matrixAutoUpdate = false;
     group.visible = false;
     scene.add(group);
-    return { ...placement, group, offset: new Matrix4(), tracked: false };
+    return {
+      ...placement, group, offset: new Matrix4(),
+      targetPosition: new Vector3(), targetRotation: new Quaternion(), tracked: false,
+    };
   });
   let active: Target | undefined;
 
   const projection = new Matrix4();
   const fit = new Matrix4();
+  const trackedPose = new Matrix4();
+  const filteredScale = new Vector3();
   let controller: MindController | undefined;
   let stream: MediaStream | undefined;
   let observer: ResizeObserver | undefined;
@@ -178,7 +187,8 @@ export async function startArSession(
     inputHeight = video.videoHeight;
     if (!inputWidth || !inputHeight) throw new Error('Камера не передаёт изображение.');
     controller = new library.C({
-      inputWidth, inputHeight, maxTrack: 1, warmupTolerance: 4, missTolerance: 3,
+      inputWidth, inputHeight, maxTrack: 1, warmupTolerance: 4, missTolerance: 5,
+      filterMinCF: .0008, filterBeta: .02,
       onUpdate(update) {
         if (disposed || update.type !== 'updateMatrix') return;
         const anchor = anchors[update.targetIndex];
@@ -186,7 +196,15 @@ export async function startArSession(
         const wasTracked = anchor.tracked;
         anchor.tracked = update.worldMatrix !== null;
         if (update.worldMatrix) {
-          anchor.group.matrix.fromArray(update.worldMatrix).multiply(anchor.offset);
+          trackedPose.fromArray(update.worldMatrix).multiply(anchor.offset);
+          // MindAR filters the matrix elements independently. Keep the marker scale fixed and smooth a rigid pose.
+          trackedPose.decompose(anchor.targetPosition, anchor.targetRotation, filteredScale);
+          anchor.targetRotation.normalize();
+          if (!wasTracked) {
+            anchor.group.position.copy(anchor.targetPosition);
+            anchor.group.quaternion.copy(anchor.targetRotation);
+            anchor.group.updateMatrix();
+          }
           anchor.group.matrixWorldNeedsUpdate = true;
           if (!wasTracked || !active) show(anchor);
         } else if (active === anchor) {
@@ -199,7 +217,8 @@ export async function startArSession(
       const target = dimensions[index];
       if (!target) throw new Error('В наборе не хватает мишени станции.');
       const [width, height] = target;
-      anchor.offset.makeScale(width, width, width).setPosition(width / 2, height / 2, 0);
+      anchor.offset.makeTranslation(width / 2, height / 2, 0);
+      anchor.group.scale.setScalar(width);
     });
     projection.fromArray(controller.getProjectionMatrix());
     fitCamera();
@@ -212,7 +231,13 @@ export async function startArSession(
     function render(time: number) {
       const dt = Math.min(.05, (time - last) / 1000);
       last = time;
-      active?.frame?.(dt, true);
+      if (active) {
+        const blend = 1 - Math.exp(-dt / .10);
+        active.group.position.lerp(active.targetPosition, blend);
+        active.group.quaternion.slerp(active.targetRotation, blend);
+        active.group.updateMatrix();
+        active.frame?.(dt, true);
+      }
       renderer.render(scene, camera);
       frameId = requestAnimationFrame(render);
     }
