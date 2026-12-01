@@ -1,5 +1,5 @@
 import { AnimationMixer, Euler, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
-import type { ArSession } from './ar-view';
+import type { ArSession, TouchPoint } from './ar-view';
 import { disposeModel, findNode, loadExhibits, oneShot } from './scene-utils';
 import satelliteUrl from './media/satellite.glb?url';
 import sunUrl from './media/sun.glb?url';
@@ -13,6 +13,7 @@ type Events = {
 export type SatelliteControls = {
   deploy(side: Side): void;
   setAim(turn: number, tilt: number): void;
+  pickWing(point: TouchPoint): Side | null;
 };
 
 const sides = ['left', 'right'] as const;
@@ -82,6 +83,7 @@ export async function mountSatellite(
     });
     return {
       deploy(side) { actions[side].reset().play(); },
+      pickWing(point) { return ar.pick(point, [['left', pivots.left], ['right', pivots.right]] as const); },
       setAim(turn, tilt) {
         panelRotation.setFromEuler(new Euler(tilt * degrees, 0, -turn * degrees, 'ZXY'));
         panelNormal.set(0, 1, 0).applyQuaternion(panelRotation);

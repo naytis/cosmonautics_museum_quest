@@ -30,8 +30,10 @@ app.innerHTML = `
       <div class="sim-viewport" data-viewport tabindex="-1" role="group" aria-label="Камера и управление звёздным скоплением">
         <p class="sim-loader" data-loader role="status">Запускаем камеру…</p>
       </div>
-      <p class="tracking-status" data-tracking role="status"></p>
-      <div data-stations></div>
+      <div class="scanner-panel">
+        <p class="tracking-status" data-tracking role="status"></p>
+        <div data-stations></div>
+      </div>
     </section>
   </main>
   <dialog class="dialog" id="journal" aria-labelledby="journal-title">
@@ -50,6 +52,7 @@ const stopButton = document.querySelector<HTMLButtonElement>('[data-stop-ar]')!;
 const journal = document.querySelector<HTMLDialogElement>('#journal')!;
 const scanPrompt = 'Наведи камеру на любую из трёх табличек.';
 let session: AbortController | undefined;
+let ownsFullscreen = false;
 
 function refreshJournal() {
   const found = stations.filter(({ id }) => hasClue(id)).length;
@@ -71,6 +74,11 @@ function stop(focusStart: boolean) {
   viewport.tabIndex = -1;
   scanner.hidden = true;
   landing.hidden = false;
+  document.body.classList.remove('scanning');
+  if (ownsFullscreen && document.fullscreenElement === document.documentElement) {
+    void document.exitFullscreen().catch(() => undefined);
+  }
+  ownsFullscreen = false;
   if (focusStart) startButton.focus();
 }
 
@@ -80,6 +88,13 @@ async function start() {
   session = attempt;
   landing.hidden = true;
   scanner.hidden = false;
+  document.body.classList.add('scanning');
+  if (!document.fullscreenElement && document.fullscreenEnabled && document.documentElement.requestFullscreen) {
+    void document.documentElement.requestFullscreen({ navigationUI: 'hide' }).then(() => {
+      if (session) ownsFullscreen = true;
+      else if (document.fullscreenElement === document.documentElement) return document.exitFullscreen();
+    }).catch(() => undefined);
+  }
   loader.hidden = false;
   loader.textContent = 'Запускаем камеру…';
   status.textContent = '';
@@ -92,7 +107,7 @@ async function start() {
     ]);
     const ar = await startArSession(viewport, attempt.signal, id => {
       target = id;
-      status.textContent = id ? 'Табличка распознана.' : 'Табличка вне кадра. Наведи камеру на любую табличку.';
+      status.textContent = id ? 'Табличка распознана. Масштаб меняется двумя пальцами.' : 'Табличка вне кадра. Наведи камеру на любую табличку.';
       panels?.select(id);
     });
     attempt.signal.throwIfAborted();

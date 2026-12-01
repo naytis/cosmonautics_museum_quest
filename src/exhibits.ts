@@ -1,5 +1,5 @@
 import { AnimationMixer, Euler, Group, MathUtils, Quaternion, Vector3, type AnimationAction } from 'three';
-import type { ArSession } from './ar-view';
+import type { ArSession, TouchPoint } from './ar-view';
 import { disposeModel, findNode, loadExhibits, oneShot } from './scene-utils';
 import capsuleUrl from './media/capsule.glb?url';
 import chartUrl from './media/star-map.glb?url';
@@ -23,9 +23,12 @@ export async function mountCapsule(
     const descent = oneShot(mixer, animations, 'Capsule_Descent');
     const flight = findNode(scene, 'Полётный узел');
     const parachute = findNode(scene, 'Парашют');
+    const shell = findNode(scene, 'Внешний корпус');
+    const insulation = findNode(scene, 'Изоляция');
+    const shield = findNode(scene, 'Теплозащитный экран');
     const sectionParts = [
-      { node: findNode(scene, 'Внешний корпус'), offset: -1.42 },
-      { node: findNode(scene, 'Теплозащитный экран'), offset: 1.42 },
+      { node: shell, offset: -1.42 },
+      { node: shield, offset: 1.42 },
     ].map(({ node, offset }) => {
       const mount = new Group();
       node.parent?.add(mount);
@@ -63,7 +66,14 @@ export async function mountCapsule(
         }
       }
     });
-    return { showSection: () => play(explode), startDescent: () => play(reassemble) };
+    return {
+      showSection: () => play(explode),
+      startDescent: () => play(reassemble),
+      hitCapsule(point: TouchPoint) { return ar.pick(point, [['shell', shell]]) !== null; },
+      pickLayer(point: TouchPoint) {
+        return ar.pick(point, [['shell', shell], ['insulation', insulation], ['shield', shield]] as const);
+      },
+    };
   } catch (error) {
     disposeModel(group);
     throw error;
@@ -86,14 +96,15 @@ export async function mountStarMap(
     const mixer = new AnimationMixer(scene);
     const reveal = oneShot(mixer, animations, 'StarMap_CourseReveal');
     const starField = findNode(scene, 'Объёмное звёздное поле');
+    const referenceHeight = findNode(scene, 'Ракурс совмещения').position.y;
+    const restPositions = starField.children.map(node => ({ node, rest: node.position.clone() }));
     const pairs = [1, 2, 3, 4].map(number => ({
       guide: findNode(scene, `Метка ${number}`),
       star: findNode(scene, `Опорная звезда ${number}`),
       billboard: findNode(scene, `Контур к камере ${number}`),
     }));
     const camera = ar.camera;
-    // The four printed guides still have transform nodes for the projection check.
-    findNode(scene, 'Плоскость печатной таблички').visible = false;
+    const eye = new Vector3();
     const parentRotation = new Quaternion();
     const guidePosition = new Vector3();
     const starPosition = new Vector3();
@@ -115,6 +126,16 @@ export async function mountStarMap(
         return;
       }
       mixer.update(dt);
+      // Preserve the intended frontal projection as the visitor moves closer or rescales the chart.
+      const planeHeight = pairs[0].guide.position.y;
+      const distance = Math.max(2, scene.worldToLocal(camera.getWorldPosition(eye)).y);
+      for (const { node, rest } of restPositions) {
+        const height = rest.y + starField.position.y;
+        const original = (referenceHeight - height) / (referenceHeight - planeHeight);
+        const corrected = (distance - height) / (distance - planeHeight);
+        node.position.x = (rest.x + starField.position.x) * corrected / original - starField.position.x;
+        node.position.z = (rest.z + starField.position.z) * corrected / original - starField.position.z;
+      }
       fieldRotation.set(rotation.vertical, 0, rotation.horizontal);
       starField.quaternion.setFromEuler(fieldRotation);
       pairs[0].guide.getWorldPosition(first).project(camera);

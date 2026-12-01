@@ -14,7 +14,14 @@ body {
   align-items: center;
   gap: .6rem 1rem;
 }
-.scanner-header { justify-content: space-between; padding-block: .7rem; }
+.scanner-header {
+  position: absolute;
+  inset: max(.6rem, env(safe-area-inset-top)) max(.6rem, env(safe-area-inset-right)) auto max(.6rem, env(safe-area-inset-left));
+  justify-content: space-between;
+  z-index: 3;
+  pointer-events: none;
+}
+.scanner-header button { pointer-events: auto; }
 h1, h2, h3 { margin: 0; line-height: 1.2; }
 h1 { font-size: clamp(1.7rem, 5vw, 2.4rem); }
 h2 { font-size: 1.4rem; }
@@ -24,7 +31,7 @@ p { margin: .45rem 0 .75rem; }
 .route { border-top: 1px solid #ccc; margin-top: 1.25rem; }
 .station-list { margin: .7rem 0 0; padding-left: 1.5rem; }
 .station-list li { margin-bottom: .35rem; }
-[data-station-status], .aim-help { color: #555; }
+[data-station-status] { color: #555; }
 
 button { font: inherit; padding: .4rem .7rem; min-height: 44px; cursor: pointer; }
 button:disabled { cursor: default; }
@@ -36,54 +43,46 @@ button:disabled { cursor: default; }
   color: inherit;
 }
 .dialog::backdrop { background: #0007; }
-.dialog-header, .aim-caption { display: flex; justify-content: space-between; align-items: baseline; gap: .45rem; }
+.dialog-header { display: flex; justify-content: space-between; align-items: baseline; gap: .45rem; }
 .dialog-header { margin-bottom: .75rem; }
+.scanning { overflow: hidden; }
+#scanner { position: fixed; inset: 0; z-index: 1; background: #080b10; }
 .sim-viewport {
-  position: relative;
-  aspect-ratio: var(--camera-aspect, 4 / 3);
-  min-height: 175px;
-  max-height: min(54svh, 460px);
+  position: absolute;
+  inset: 0;
   display: grid;
   place-items: center;
   overflow: hidden;
   background: #080b10;
   color: #fff;
+  touch-action: none;
+  user-select: none;
 }
 .sim-viewport canvas { position: absolute; inset: 0; max-width: 100%; max-height: 100%; z-index: 1; }
-.ar-camera { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.ar-camera { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .sim-loader { z-index: 2; text-align: center; padding-inline: .5rem; background: #080b10d9; }
-.tracking-status { margin-block: .55rem .8rem; }
+.scanner-panel {
+  position: absolute;
+  z-index: 2;
+  bottom: max(.55rem, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(calc(100% - 1.2rem - env(safe-area-inset-left) - env(safe-area-inset-right)), 34rem);
+  max-height: 40dvh;
+  overflow: auto;
+  padding: .5rem .7rem;
+  background: #fff;
+  border: 1px solid #888;
+}
+.tracking-status { margin-block: 0 .28rem; font-size: .89rem; }
+.tracking-status:empty { display: none; }
+.scanner-panel:has(.tracking-status:empty):not(:has([data-panel]:not([hidden]))) { display: none; }
+.scanner-panel h2 { font-size: 1.18rem; }
+.scanner-panel p:not(.tracking-status) { margin: .25rem 0 .45rem; }
 .station-controls { border: 0; padding: 0; margin: 0; min-width: 0; }
-[data-stations] { padding-bottom: 1rem; }
-.capsule-options { margin: .75rem 0 0; border: 1px solid #aaa; }
-.capsule-options button { margin: .2rem .25rem .25rem 0; }
+.station-controls:empty { display: none; }
 .orbit-view { cursor: grab; touch-action: none; user-select: none; }
 .orbit-view:active { cursor: grabbing; }
-.aim-control { margin: .8rem 0; }
-.aim-caption, .aim-help { font-size: .88rem; }
-.aim-caption { flex-wrap: wrap; }
-.aim-pad {
-  position: relative;
-  height: 100px;
-  margin-top: .25rem;
-  border: 1px solid #777;
-  background: linear-gradient(90deg, transparent calc(50% - .5px), #bbb 0 calc(50% + .5px), transparent 0),
-    linear-gradient(transparent calc(50% - .5px), #bbb 0 calc(50% + .5px), transparent 0), #f6f6f6;
-  touch-action: none;
-  cursor: crosshair;
-}
-.aim-pad[aria-disabled="true"] { opacity: .5; cursor: default; }
-.aim-point {
-  position: absolute;
-  left: clamp(6px, var(--aim-x, 50%), calc(100% - 6px));
-  top: clamp(6px, var(--aim-y, 50%), calc(100% - 6px));
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #202124;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
 .charge { display: flex; align-items: center; gap: .5rem; font-size: .88rem; }
 .charge progress { flex: 1; min-width: 2rem; }
 .evidence-list { padding-left: 1.15rem; }
