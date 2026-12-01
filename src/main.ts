@@ -1,6 +1,7 @@
 import './style.css';
 import { bindAimPad } from './aim-pad';
-import { hasClue, saveClue, stations, type StationId } from './mission';
+import { arErrorMessage, scanPrompt, trackingOptions } from './ar-ui';
+import { hasClue, saveClue, stations, type StationId, type StationMode } from './mission';
 import { bindExhibitDialog, exhibitDialog } from './station-dialogs';
 import type { SatelliteControls } from './satellite';
 
@@ -26,6 +27,7 @@ app.innerHTML = `
         <p>Экипаж вышел на связь в последний раз перед посадкой. Изучи три экспоната, собери улики и восстанови его маршрут.</p>
         <div class="hero-actions">
           <button class="button button-primary" type="button" data-satellite aria-haspopup="dialog">Начать 3D-демо</button>
+          <button type="button" data-start-ar aria-haspopup="dialog">Начать AR</button>
         </div>
     </section>
     <section id="route" class="route" aria-labelledby="route-title">
@@ -39,6 +41,7 @@ app.innerHTML = `
               <h3>${station.name}</h3>
               <p>${station.description}</p>
               <button type="button" data-station="${station.id}" aria-haspopup="dialog">Открыть станцию</button>
+              <button type="button" data-ar-station="${station.id}" aria-haspopup="dialog">Открыть в AR</button>
               <span class="station-status" data-station-status="${station.id}" hidden>Улика найдена</span>
           </li>
         `).join('')}
@@ -48,18 +51,19 @@ app.innerHTML = `
 
   <dialog class="dialog journal-dialog" id="journal" aria-labelledby="journal-title">
     <div class="dialog-header"><h2 id="journal-title">Бортовой журнал</h2><button class="close" type="button" aria-label="Закрыть журнал" data-close>Закрыть</button></div>
-    <p class="dialog-description">Улики тренировки сохраняются на этом устройстве.</p>
+    <p class="dialog-description">Улики из AR и 3D-демо сохраняются на этом устройстве.</p>
     <ol class="evidence-list" data-evidence></ol>
   </dialog>
 
   <dialog class="dialog sim-dialog" id="sim" aria-labelledby="sim-title">
     <div class="dialog-header">
-      <div><p class="station-label">Станция 1 · 3D-демо без камеры</p><h2 id="sim-title">Орбитальный спутник</h2></div>
+      <div><p class="station-label" data-mode>Станция 1 · 3D-демо без камеры</p><h2 id="sim-title">Орбитальный спутник</h2></div>
       <button class="close" type="button" aria-label="Закрыть станцию" data-close>Закрыть</button>
     </div>
     <div class="sim-viewport" data-viewport>
       <p class="sim-loader" data-loader role="status">Загружаем спутник…</p>
     </div>
+    <p data-tracking role="status" hidden></p>
     <p class="sim-instructions" data-instructions>По очереди раскрой солнечные крылья. Затем направь их на Солнце.</p>
     <div class="sim-controls">
       <button class="button button-secondary" type="button" data-wing="left" disabled>Раскрыть левое крыло</button>
@@ -94,6 +98,8 @@ const journal = document.querySelector<HTMLDialogElement>('#journal')!;
 const sim = document.querySelector<HTMLDialogElement>('#sim')!;
 const viewport = sim.querySelector<HTMLDivElement>('[data-viewport]')!;
 const loader = sim.querySelector<HTMLParagraphElement>('[data-loader]')!;
+const trackingStatus = sim.querySelector<HTMLParagraphElement>('[data-tracking]')!;
+const modeLabel = sim.querySelector<HTMLParagraphElement>('[data-mode]')!;
 const instructions = sim.querySelector<HTMLParagraphElement>('[data-instructions]')!;
 const aim = sim.querySelector<HTMLDivElement>('[data-aim]')!;
 const angle = sim.querySelector<HTMLOutputElement>('[data-angle]')!;
@@ -106,6 +112,15 @@ const wingLabel = { left: 'Левое крыло', right: 'Правое крыл
 let controls: SatelliteControls | undefined;
 let session: AbortController | undefined;
 const aimPad = bindAimPad(aim, angle, (turn, tilt) => controls?.setAim(turn, tilt));
+const wingStates = { left: 'ready', right: 'ready' } as Record<'left' | 'right', 'ready' | 'opening' | 'open'>;
+let visible = false;
+
+function syncSatelliteControls() {
+  for (const side of ['left', 'right'] as const) {
+    wings[side].disabled = !controls || !visible || wingStates[side] !== 'ready';
+  }
+  aimPad.setEnabled(Boolean(controls && visible && wingStates.left === 'open' && wingStates.right === 'open'));
+}
 
 function refreshJournal() {
   const found = stations.filter(station => hasClue(station.id)).length;
@@ -123,20 +138,27 @@ function recordClue(id: StationId) {
   refreshJournal();
 }
 
-async function openSatellite() {
+async function openSatellite(mode: StationMode = 'demo') {
   if (sim.open) return;
+  endSatellite();
   const attempt = new AbortController();
   session = attempt;
+  visible = mode === 'demo';
   clue.hidden = true;
   aimPad.setEnabled(false);
   aimPad.reset();
   charge.value = 0;
   percent.value = '0%';
   loader.hidden = false;
-  loader.textContent = 'Загружаем спутник…';
+  loader.textContent = mode === 'ar' ? 'Запускаем AR и камеру…' : 'Загружаем спутник…';
+  sim.classList.toggle('ar-dialog', mode === 'ar');
+  modeLabel.textContent = mode === 'ar' ? 'Станция 1 · AR с камерой' : 'Станция 1 · 3D-демо без камеры';
+  trackingStatus.hidden = mode === 'demo';
+  trackingStatus.textContent = scanPrompt('satellite');
   instructions.textContent = 'По очереди раскрой солнечные крылья. Затем направь их на Солнце.';
   for (const side of ['left', 'right'] as const) {
     wings[side].disabled = true;
+    wingStates[side] = 'ready';
     wings[side].textContent = side === 'left' ? 'Раскрыть левое крыло' : 'Раскрыть правое крыло';
   }
   sim.showModal();
@@ -145,8 +167,9 @@ async function openSatellite() {
     if (attempt.signal.aborted) return;
     const mounted = await mountSatellite(viewport, attempt.signal, {
       wingOpened(side, ready) {
+        wingStates[side] = 'open';
         wings[side].textContent = `${wingLabel[side]} раскрыто`;
-        aimPad.setEnabled(ready);
+        syncSatelliteControls();
         if (ready) instructions.textContent = 'Перемещай точку, чтобы направить панели на Солнце. Удерживай их в нужном положении до полной зарядки.';
       },
       chargeChanged(value) {
@@ -158,41 +181,61 @@ async function openSatellite() {
           instructions.textContent = 'Улика добавлена в бортовой журнал.';
         }
       },
-    });
+    }, mode === 'ar' ? trackingOptions('satellite', found => {
+      visible = found;
+      trackingStatus.textContent = found ? 'Табличка распознана.' : 'Табличка вне кадра. Наведи камеру снова.';
+      syncSatelliteControls();
+    }) : undefined);
     if (attempt.signal.aborted) return;
     controls = mounted;
     loader.hidden = true;
-    wings.left.disabled = false;
-    wings.right.disabled = false;
+    syncSatelliteControls();
   } catch (error) {
     if (attempt.signal.aborted) return;
     console.error(error);
-    loader.textContent = 'Не удалось запустить 3D. Закрой станцию и попробуй открыть её снова.';
+    loader.textContent = mode === 'ar' ? arErrorMessage(error) : 'Не удалось запустить 3D. Закрой станцию и попробуй открыть её снова.';
+    trackingStatus.hidden = true;
   }
 }
 
-document.querySelectorAll<HTMLButtonElement>('[data-satellite]').forEach(button => button.addEventListener('click', openSatellite));
+function endSatellite() {
+  session?.abort();
+  session = undefined;
+  controls = undefined;
+  aimPad.setEnabled(false);
+}
+function closeSatellite() {
+  endSatellite();
+  sim.close();
+}
+
+document.querySelector('[data-satellite]')!.addEventListener('click', () => openSatellite());
+document.querySelector('[data-start-ar]')!.addEventListener('click', () => openSatellite('ar'));
 const openJournal = () => journal.showModal();
 document.querySelector('[data-journal]')!.addEventListener('click', openJournal);
-document.querySelector('[data-station="satellite"]')!.addEventListener('click', openSatellite);
+document.querySelector('[data-station="satellite"]')!.addEventListener('click', () => openSatellite());
+document.querySelector('[data-ar-station="satellite"]')!.addEventListener('click', () => openSatellite('ar'));
 for (const id of ['capsule', 'star-map'] as const) {
-  document.querySelector(`[data-station="${id}"]`)!.addEventListener('click', bindExhibitDialog(id, recordClue, openJournal));
+  const open = bindExhibitDialog(id, recordClue, openJournal);
+  document.querySelector(`[data-station="${id}"]`)!.addEventListener('click', () => open());
+  document.querySelector(`[data-ar-station="${id}"]`)!.addEventListener('click', () => open('ar'));
 }
-for (const dialog of [sim, journal]) {
-  dialog.querySelector('[data-close]')!.addEventListener('click', () => dialog.close());
-  dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
-}
-sim.addEventListener('close', () => {
-  session?.abort();
-  controls = undefined;
+sim.querySelector('[data-close]')!.addEventListener('click', closeSatellite);
+sim.addEventListener('click', event => { if (event.target === sim) closeSatellite(); });
+sim.addEventListener('cancel', event => { event.preventDefault(); closeSatellite(); });
+sim.addEventListener('close', () => { if (!sim.open) endSatellite(); });
+journal.querySelector('[data-close]')!.addEventListener('click', () => journal.close());
+journal.addEventListener('click', event => {
+  if (event.target === journal) journal.close();
 });
 sim.querySelector('[data-show-evidence]')!.addEventListener('click', () => {
-  sim.close();
+  closeSatellite();
   journal.showModal();
 });
 for (const side of ['left', 'right'] as const) {
   wings[side].addEventListener('click', () => {
-    wings[side].disabled = true;
+    wingStates[side] = 'opening';
+    syncSatelliteControls();
     wings[side].textContent = 'Крыло раскрывается…';
     controls?.deploy(side);
   });

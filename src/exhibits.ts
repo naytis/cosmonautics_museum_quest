@@ -4,14 +4,17 @@ import {
   type AnimationAction,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { attachAr, type TrackingOptions } from './ar-view';
 import { disposeModel, findNode } from './scene-utils';
 import capsuleUrl from './media/capsule.glb?url';
 import chartUrl from './media/star-map.glb?url';
 
-type Frame = (dt: number, aspect: number) => void;
+type Frame = (dt: number, aspect: number, visible: boolean) => void;
 type RenderCamera = OrthographicCamera | PerspectiveCamera;
 
-async function openModel(host: HTMLElement, label: string, url: string, signal: AbortSignal) {
+async function openModel(
+  host: HTMLElement, label: string, url: string, signal: AbortSignal, trackingOptions?: TrackingOptions,
+) {
   signal.throwIfAborted();
   const renderer = new WebGLRenderer({ alpha: true, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.65));
@@ -29,6 +32,8 @@ async function openModel(host: HTMLElement, label: string, url: string, signal: 
   let aspect = 1;
   let frameId = 0;
   let disposed = false;
+  const arCamera = trackingOptions ? new PerspectiveCamera() : undefined;
+  let tracking: Awaited<ReturnType<typeof attachAr>> | undefined;
   function resize() {
     const width = Math.max(1, host.clientWidth);
     const height = Math.max(1, host.clientHeight);
@@ -44,6 +49,7 @@ async function openModel(host: HTMLElement, label: string, url: string, signal: 
     signal.removeEventListener('abort', dispose);
     cancelAnimationFrame(frameId);
     observer.disconnect();
+    tracking?.dispose();
     disposeModel(models);
     renderer.dispose();
     renderer.domElement.remove();
@@ -57,9 +63,14 @@ async function openModel(host: HTMLElement, label: string, url: string, signal: 
       signal.throwIfAborted();
     }
     models.add(model.scene);
+    if (trackingOptions && arCamera) {
+      tracking = await attachAr(host, scene, arCamera, models, signal, trackingOptions);
+      signal.throwIfAborted();
+    }
     const mixer = new AnimationMixer(model.scene);
     return {
       model: model.scene,
+      arCamera,
       dispose,
       action(name: string) {
         const clip = model.animations.find(item => item.name === name);
@@ -76,8 +87,9 @@ async function openModel(host: HTMLElement, label: string, url: string, signal: 
         function frame(time: number) {
           const dt = Math.min(.05, (time - last) / 1000);
           last = time;
-          mixer.update(dt);
-          update(dt, aspect);
+          const visible = !tracking || tracking.visible;
+          mixer.update(visible ? dt : 0);
+          update(visible ? dt : 0, aspect, visible);
           renderer.render(scene, camera);
           frameId = requestAnimationFrame(frame);
         }
@@ -98,15 +110,26 @@ type CapsuleEvents = {
   landed(): void;
 };
 
-export async function mountCapsule(host: HTMLElement, signal: AbortSignal, events: CapsuleEvents) {
-  const view = await openModel(host, 'Трёхмерная модель спускаемой капсулы', capsuleUrl, signal);
+export async function mountCapsule(
+  host: HTMLElement, signal: AbortSignal, events: CapsuleEvents, trackingOptions?: TrackingOptions,
+) {
+  const view = await openModel(host, 'Трёхмерная модель спускаемой капсулы', capsuleUrl, signal, trackingOptions);
   try {
     const explode = view.action('Capsule_Explode');
     const reassemble = view.action('Capsule_Reassemble');
     const descent = view.action('Capsule_Descent');
     const flight = findNode(view.model, 'Полётный узел');
     const parachute = findNode(view.model, 'Парашют');
-    const camera = new OrthographicCamera(-2, 2, 2, -2, .1, 50);
+    const sectionParts = view.arCamera ? [
+      { node: findNode(view.model, 'Внешний корпус'), offset: -1.42 },
+      { node: findNode(view.model, 'Теплозащитный экран'), offset: 1.42 },
+    ].map(({ node, offset }) => {
+      const mount = new Group();
+      node.parent?.add(mount);
+      mount.add(node);
+      return { node, mount, offset };
+    }) : [];
+    const demoCamera = view.arCamera ? undefined : new OrthographicCamera(-2, 2, 2, -2, .1, 50);
     const target = new Vector3(0, 1.05, 0);
     const tracked = new Vector3();
     const cameraOffset = new Vector3(2.6, 2.4, 7.2);
@@ -126,15 +149,20 @@ export async function mountCapsule(host: HTMLElement, signal: AbortSignal, event
       }
       if (action === descent) events.landed();
     });
-    view.run(camera, (dt, aspect) => {
+    view.run(view.arCamera ?? demoCamera!, (dt, aspect, visible) => {
+      if (!visible) return;
       const factor = 1 - Math.exp(-7 * dt);
+      if (sectionParts.length) {
+        const opening = MathUtils.clamp(sectionParts[0].node.position.y / .68, 0, 1);
+        for (const { mount, offset } of sectionParts) mount.position.x = opening * offset;
+      }
       if (current === descent) {
         flight.getWorldPosition(tracked);
         if (flightPhase === 0 && parachute.scale.x >= .55) {
           flightPhase = 1;
           events.parachuteOpened();
         }
-        if (flightPhase === 1 && tracked.y <= -.17) {
+        if (flightPhase === 1 && flight.position.y <= -.17) {
           flightPhase = 2;
           events.touchedDown();
         }
@@ -144,14 +172,15 @@ export async function mountCapsule(host: HTMLElement, signal: AbortSignal, event
         target.lerp(tracked, factor);
         vertical = MathUtils.lerp(vertical, 3.85 + canopy * 1.42, factor);
       }
+      if (!demoCamera) return;
       const horizontal = Math.max(vertical * aspect, 3.15);
-      camera.left = -horizontal / 2;
-      camera.right = horizontal / 2;
-      camera.top = horizontal / aspect / 2;
-      camera.bottom = -camera.top;
-      camera.position.copy(target).add(cameraOffset);
-      camera.lookAt(target);
-      camera.updateProjectionMatrix();
+      demoCamera.left = -horizontal / 2;
+      demoCamera.right = horizontal / 2;
+      demoCamera.top = horizontal / aspect / 2;
+      demoCamera.bottom = -demoCamera.top;
+      demoCamera.position.copy(target).add(cameraOffset);
+      demoCamera.lookAt(target);
+      demoCamera.updateProjectionMatrix();
     });
     return { showSection: () => play(explode), startDescent: () => play(reassemble) };
   } catch (error) {
@@ -169,8 +198,10 @@ type ChartEvents = {
   revealed(): void;
 };
 
-export async function mountStarMap(host: HTMLElement, signal: AbortSignal, events: ChartEvents) {
-  const view = await openModel(host, 'Звёздная карта с четырьмя опорными звёздами', chartUrl, signal);
+export async function mountStarMap(
+  host: HTMLElement, signal: AbortSignal, events: ChartEvents, trackingOptions?: TrackingOptions,
+) {
+  const view = await openModel(host, 'Звёздная карта с четырьмя опорными звёздами', chartUrl, signal, trackingOptions);
   try {
     const reveal = view.action('StarMap_CourseReveal');
     const reference = findNode(view.model, 'Ракурс совмещения');
@@ -180,31 +211,54 @@ export async function mountStarMap(host: HTMLElement, signal: AbortSignal, event
       star: findNode(view.model, `Опорная звезда ${number}`),
       billboard: findNode(view.model, `Контур к камере ${number}`),
     }));
-    const camera = new PerspectiveCamera(38, 1, .1, 30);
-    camera.up.set(0, 0, -1);
-    reference.getWorldPosition(camera.position);
-    camera.lookAt(0, 0, 0);
+    const camera = view.arCamera ?? new PerspectiveCamera(38, 1, .1, 30);
+    if (view.arCamera) {
+      // The four printed guides still have transform nodes for the projection check.
+      findNode(view.model, 'Плоскость печатной таблички').visible = false;
+    } else {
+      camera.up.set(0, 0, -1);
+      reference.getWorldPosition(camera.position);
+      camera.lookAt(0, 0, 0);
+    }
     camera.updateMatrixWorld();
     const parentRotation = new Quaternion();
     const guidePosition = new Vector3();
     const starPosition = new Vector3();
+    const first = new Vector3();
+    const second = new Vector3();
     const rotation = { ...startRotation };
     const fieldRotation = new Euler(0, 0, 0, 'ZXY');
     let reported = -1;
     let hold = 0;
     let solved = false;
     view.onFinished(action => { if (action === reveal) events.revealed(); });
-    view.run(camera, (dt, aspect) => {
-      if (solved) {
+    view.run(camera, (dt, aspect, visible) => {
+      if (!visible) {
+        hold = 0;
+        if (reported > 0) events.matched(0);
+        reported = 0;
+        return;
+      }
+      if (solved && !view.arCamera) {
         const smoothing = Math.exp(-13 * dt);
         rotation.horizontal *= smoothing;
         rotation.vertical *= smoothing;
       }
       fieldRotation.set(rotation.vertical, 0, rotation.horizontal);
       starField.quaternion.setFromEuler(fieldRotation);
-      camera.aspect = aspect;
-      camera.fov = aspect < 1.25 ? 41 : 34;
-      camera.updateProjectionMatrix();
+      let tolerance = alignmentTolerance;
+      let validTargetSize = true;
+      if (view.arCamera) {
+        pairs[0].guide.getWorldPosition(first).project(camera);
+        pairs[1].guide.getWorldPosition(second).project(camera);
+        const spread = Math.hypot((first.x - second.x) * aspect, first.y - second.y);
+        validTargetSize = spread > .12;
+        tolerance = spread * .048;
+      } else {
+        camera.aspect = aspect;
+        camera.fov = aspect < 1.25 ? 41 : 34;
+        camera.updateProjectionMatrix();
+      }
       let matches = 0;
       for (const { billboard, guide, star } of pairs) {
         star.getWorldQuaternion(parentRotation).invert();
@@ -213,8 +267,9 @@ export async function mountStarMap(host: HTMLElement, signal: AbortSignal, event
         if (solved) continue;
         guide.getWorldPosition(guidePosition).project(camera);
         star.getWorldPosition(starPosition).project(camera);
-        if (Math.hypot((guidePosition.x - starPosition.x) * aspect, guidePosition.y - starPosition.y)
-          <= alignmentTolerance) matches++;
+        if (validTargetSize && Math.abs(guidePosition.x) < 1 && Math.abs(guidePosition.y) < 1
+          && Math.hypot((guidePosition.x - starPosition.x) * aspect, guidePosition.y - starPosition.y)
+          <= tolerance) matches++;
       }
       if (solved) return;
       if (matches !== reported) {
