@@ -1,4 +1,29 @@
-import { Mesh, type Material, type Object3D } from 'three';
+import { Group, LoopOnce, Mesh, type AnimationClip, type AnimationMixer, type Material, type Object3D } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+export async function loadExhibits(urls: string[], signal: AbortSignal) {
+  signal.throwIfAborted();
+  const loader = new GLTFLoader();
+  const results = await Promise.allSettled(urls.map(url => loader.loadAsync(url)));
+  const group = new Group();
+  const assets = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
+  for (const asset of assets) group.add(asset.scene);
+  const failure = results.find(result => result.status === 'rejected');
+  if (failure || signal.aborted) {
+    disposeModel(group);
+    signal.throwIfAborted();
+    throw failure?.reason;
+  }
+  return { group, assets };
+}
+
+export function oneShot(mixer: AnimationMixer, clips: AnimationClip[], name: string) {
+  const clip = clips.find(item => item.name === name);
+  if (!clip) throw new Error(`В модели отсутствует анимация ${name}`);
+  const action = mixer.clipAction(clip).setLoop(LoopOnce, 1);
+  action.clampWhenFinished = true;
+  return action;
+}
 
 export function findNode(root: Object3D, name: string) {
   const normalize = (value: string) => value.replace(/[\s_]/g, '');

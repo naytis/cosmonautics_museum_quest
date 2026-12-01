@@ -24,7 +24,6 @@ export const stations = [
 
 const storageKey = 'museum-quest:v1:demo';
 export type StationId = typeof stations[number]['id'];
-export type StationMode = 'demo' | 'ar';
 const clues = new Set<StationId>();
 
 try {

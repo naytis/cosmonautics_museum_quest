@@ -1,12 +1,6 @@
-import {
-  AmbientLight, AnimationMixer, DirectionalLight, Euler, Group, LoopOnce, Mesh, MeshStandardMaterial,
-  PerspectiveCamera, Quaternion, Scene, SRGBColorSpace, Vector3, WebGLRenderer,
-  type AnimationAction,
-} from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { attachAr, type TrackingOptions } from './ar-view';
-import { disposeModel, findNode } from './scene-utils';
+import { AnimationMixer, Euler, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
+import type { ArSession } from './ar-view';
+import { disposeModel, findNode, loadExhibits, oneShot } from './scene-utils';
 import satelliteUrl from './media/satellite.glb?url';
 import sunUrl from './media/sun.glb?url';
 
@@ -28,76 +22,10 @@ const lightDirection = sunPosition.clone().normalize();
 const chargeTolerance = Math.cos(7 * degrees);
 
 export async function mountSatellite(
-  host: HTMLDivElement, signal: AbortSignal, events: Events, trackingOptions?: TrackingOptions,
+  ar: ArSession, signal: AbortSignal, events: Events,
 ): Promise<SatelliteControls> {
-  signal.throwIfAborted();
-  const stage = new Scene();
-  const camera = new PerspectiveCamera(38, 1, .1, 60);
-  if (!trackingOptions) camera.position.set(1.05, 2.8, 12.7);
-  const renderer = new WebGLRenderer({ alpha: true, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
-  renderer.outputColorSpace = SRGBColorSpace;
-  renderer.domElement.setAttribute('aria-label', 'Интерактивная 3D-сцена спутника и Солнца');
-  renderer.domElement.setAttribute('role', 'img');
-  host.prepend(renderer.domElement);
-
-  const orbit = trackingOptions ? undefined : new OrbitControls(camera, renderer.domElement);
-  if (orbit) {
-    orbit.target.set(.85, .90, 0);
-    orbit.enableDamping = true;
-    orbit.enablePan = false;
-    orbit.enableZoom = false;
-    orbit.minAzimuthAngle = -.45;
-    orbit.maxAzimuthAngle = .50;
-    orbit.minPolarAngle = .94;
-    orbit.maxPolarAngle = 1.52;
-  }
-  const sunLight = new DirectionalLight(0xffdfae, 2.3);
-  sunLight.position.copy(sunPosition);
-  const fill = new DirectionalLight(0xb9d3ff, 2);
-  fill.position.set(-2, 4, 6);
-  stage.add(new AmbientLight(0xafc5ed, 1.35), fill, sunLight);
-
-  const exhibits = new Group();
-  stage.add(exhibits);
-  let upcomingFrame = 0;
-  const resize = new ResizeObserver(() => {
-    if (!trackingOptions) {
-      const aspect = host.clientWidth / Math.max(1, host.clientHeight);
-      camera.aspect = aspect;
-      camera.fov = aspect < 1.5 ? 41 : 28;
-      camera.updateProjectionMatrix();
-    }
-    renderer.setSize(host.clientWidth, host.clientHeight, false);
-  });
-  resize.observe(host);
-  let disposed = false;
-  let tracking: Awaited<ReturnType<typeof attachAr>> | undefined;
-  function dispose() {
-    if (disposed) return;
-    disposed = true;
-    cancelAnimationFrame(upcomingFrame);
-    resize.disconnect();
-    orbit?.dispose();
-    tracking?.dispose();
-    disposeModel(exhibits);
-    renderer.dispose();
-    renderer.domElement.remove();
-  }
-  signal.addEventListener('abort', dispose, { once: true });
-
+  const { group, assets: [satellite, sun] } = await loadExhibits([satelliteUrl, sunUrl], signal);
   try {
-    const loader = new GLTFLoader();
-    const load = async (url: string) => {
-      const model = await loader.loadAsync(url);
-      if (disposed) {
-        disposeModel(model.scene);
-        throw new DOMException('Станция закрыта', 'AbortError');
-      }
-      exhibits.add(model.scene);
-      return model;
-    };
-    const [satellite, sun] = await Promise.all([load(satelliteUrl), load(sunUrl)]);
     sun.scene.position.copy(sunPosition);
     sun.scene.scale.setScalar(.71);
     const corona = findNode(sun.scene, 'Корона · поворот к камере');
@@ -113,20 +41,11 @@ export async function mountSatellite(
       }
     });
     if (indicators.length !== 3) throw new Error('В спутнике отсутствуют индикаторы заряда');
-    if (trackingOptions) {
-      tracking = await attachAr(host, stage, camera, exhibits, signal, trackingOptions);
-      signal.throwIfAborted();
-    }
-
     const mixer = new AnimationMixer(satellite.scene);
-    const actions = Object.fromEntries(sides.map(side => {
-      const name = side === 'left' ? 'Satellite_DeployLeft' : 'Satellite_DeployRight';
-      const clip = satellite.animations.find(item => item.name === name);
-      if (!clip) throw new Error(`Клип раскрытия отсутствует: ${name}`);
-      const action = mixer.clipAction(clip).setLoop(LoopOnce, 1);
-      action.clampWhenFinished = true;
-      return [side, action];
-    })) as Record<Side, AnimationAction>;
+    const actions = {
+      left: oneShot(mixer, satellite.animations, 'Satellite_DeployLeft'),
+      right: oneShot(mixer, satellite.animations, 'Satellite_DeployRight'),
+    };
     const opened = new Set<Side>();
     mixer.addEventListener('finished', ({ action }) => {
       const side = sides.find(item => actions[item] === action);
@@ -138,22 +57,18 @@ export async function mountSatellite(
 
     let charge = 0;
     let reported = -1;
-    let previous = performance.now();
     const panelNormal = new Vector3(0, 1, 0);
     const panelRotation = new Quaternion();
     const worldRotation = new Quaternion();
 
-    function tick(now: number) {
-      const dt = Math.min(.05, (now - previous) / 1000);
-      previous = now;
-      const visible = !tracking || tracking.visible;
-      mixer.update(visible ? dt : 0);
-      orbit?.update();
-      if (visible && corona.parent) {
+    ar.mount('satellite', group, (dt, visible) => {
+      if (!visible) return;
+      mixer.update(dt);
+      if (corona.parent) {
         corona.parent.getWorldQuaternion(worldRotation).invert();
-        corona.quaternion.copy(worldRotation).multiply(camera.quaternion);
+        corona.quaternion.copy(worldRotation).multiply(ar.camera.quaternion);
       }
-      if (visible && opened.size === 2 && charge < 1) {
+      if (opened.size === 2 && charge < 1) {
         if (panelNormal.dot(lightDirection) >= chargeTolerance) charge = Math.min(1, charge + dt / 2.4);
       }
       const value = charge === 1 ? 100 : Math.floor(charge * 100);
@@ -164,11 +79,7 @@ export async function mountSatellite(
           material.emissiveIntensity = charge >= level / 3 ? 2.4 : .045;
         }
       }
-      renderer.render(stage, camera);
-      upcomingFrame = requestAnimationFrame(tick);
-    }
-
-    upcomingFrame = requestAnimationFrame(tick);
+    });
     return {
       deploy(side) { actions[side].reset().play(); },
       setAim(turn, tilt) {
@@ -178,7 +89,7 @@ export async function mountSatellite(
       },
     };
   } catch (error) {
-    dispose();
+    disposeModel(group);
     throw error;
   }
 }

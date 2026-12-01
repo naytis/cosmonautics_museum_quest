@@ -1,74 +1,66 @@
-import { arErrorMessage, scanPrompt, trackingOptions } from './ar-ui';
-import { stations, type StationId, type StationMode } from './mission';
+import { bindAimPad } from './aim-pad';
+import type { ArSession } from './ar-view';
+import { stations, type StationId } from './mission';
 import type { mountCapsule, mountStarMap } from './exhibits';
+import type { SatelliteControls } from './satellite';
 
-type ExhibitId = Exclude<StationId, 'satellite'>;
-
-const stationContent = {
-  capsule: {
-    number: 2,
-    description: 'Открой разрез и найди слой, который защищает капсулу при входе в атмосферу.',
-    controls: `
-      <button type="button" data-section disabled>Показать разрез</button>
-      <fieldset class="capsule-options" data-options hidden>
-        <legend>Какой слой принимает основной нагрев?</legend>
-        <button type="button" data-layer="shell">Корпус</button>
-        <button type="button" data-layer="insulation">Изоляция</button>
-        <button type="button" data-layer="shield">Теплозащитный экран</button>
-      </fieldset>`,
-  },
-  'star-map': {
-    number: 3,
-    description: 'Вращай звёздное скопление мышью, пальцем или стрелками. Совмести четыре звезды с метками той же формы и ненадолго удержи их в этом положении.',
-    controls: `
-      <div class="sim-controls">
-        <output data-matches>Совпало 0 из 4</output>
-        <button type="button" data-reset-view disabled>Вернуть звёзды в исходное положение</button>
-      </div>`,
-  },
+const instructions = {
+  satellite: 'Раскрой оба крыла, затем направь панели на Солнце.',
+  capsule: 'Открой разрез и выбери слой, который защищает капсулу при входе в атмосферу.',
+  'star-map': 'Держи телефон перед наклонённой табличкой. Вращай скопление пальцем, пока четыре звезды не совпадут с метками.',
 };
 
-export function exhibitDialog(id: ExhibitId) {
-  const station = stations.find(item => item.id === id)!;
-  const { number, description, controls } = stationContent[id];
-  const viewAttributes = id === 'star-map'
-    ? 'tabindex="0" role="group" aria-label="Вращение звёздного скопления" aria-describedby="star-map-help"'
-    : '';
-  return `
-    <dialog class="dialog sim-dialog" id="${id}-dialog" aria-labelledby="${id}-title">
-      <div class="dialog-header">
-        <div><p class="station-label" data-mode>Станция ${number} · 3D-демо без камеры</p><h2 id="${id}-title">${station.name}</h2></div>
-        <button type="button" aria-label="Закрыть станцию" data-close>Закрыть</button>
-      </div>
-      <div class="sim-viewport ${id === 'star-map' ? 'orbit-view' : ''}" data-viewport ${viewAttributes}>
-        <p class="sim-loader" data-loader role="status">Загружаем модель…</p>
-      </div>
-      <p data-tracking role="status" hidden></p>
-      <p class="sim-instructions" id="${id}-help">${description}</p>
-      ${controls}
-      <p data-feedback role="status" hidden></p>
-      <div class="clue" data-clue hidden role="status">
-        <strong>${station.result}</strong>
-        <button type="button" data-show-evidence>Открыть журнал</button>
-      </div>
-    </dialog>`;
-}
+const controls = {
+  satellite: `
+    <div class="sim-controls">
+      <button type="button" data-wing="left">Раскрыть левое крыло</button>
+      <button type="button" data-wing="right">Раскрыть правое крыло</button>
+    </div>
+    <div class="aim-control">
+      <div class="aim-caption"><span id="aim-title">Наведение панелей</span><output data-angle>Поворот 0° · Наклон 0°</output></div>
+      <div class="aim-pad" data-aim tabindex="-1" role="group" aria-labelledby="aim-title"
+        aria-describedby="aim-help" aria-disabled="true"><span class="aim-point" aria-hidden="true"></span></div>
+      <p class="aim-help" id="aim-help">Перемещай точку, чтобы повернуть и наклонить панели.</p>
+    </div>
+    <div class="charge">
+      <label for="charge-progress">Заряд приёмника</label>
+      <progress id="charge-progress" max="100" value="0"></progress>
+      <output data-percent>0%</output>
+    </div>`,
+  capsule: `
+    <button type="button" data-section>Показать разрез</button>
+    <fieldset class="capsule-options" data-options hidden>
+      <legend>Какой слой принимает основной нагрев?</legend>
+      <button type="button" data-layer="shell">Корпус</button>
+      <button type="button" data-layer="insulation">Изоляция</button>
+      <button type="button" data-layer="shield">Теплозащитный экран</button>
+    </fieldset>`,
+  'star-map': `
+    <div class="sim-controls">
+      <output data-matches>Совпало 0 из 4</output>
+      <button type="button" data-reset>Вернуть звёзды в исходное положение</button>
+    </div>`,
+};
 
-function bindRotation(viewport: HTMLElement, move: (dx: number, dy: number) => void, reset: () => void) {
+function bindRotation(
+  viewport: HTMLElement, signal: AbortSignal,
+  move: (dx: number, dy: number) => void, reset: () => void,
+) {
   let drag: { id: number; x: number; y: number } | undefined;
   viewport.addEventListener('pointerdown', event => {
-    if (drag || event.button !== 0) return;
+    if (!viewport.classList.contains('orbit-view') || drag || event.button !== 0) return;
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
     viewport.setPointerCapture(event.pointerId);
-  });
+  }, { signal });
   viewport.addEventListener('pointermove', event => {
     if (!drag || drag.id !== event.pointerId) return;
     move(-(event.clientX - drag.x) * .007, (event.clientY - drag.y) * .007);
     drag.x = event.clientX;
     drag.y = event.clientY;
-  });
-  viewport.addEventListener('lostpointercapture', () => { drag = undefined; });
+  }, { signal });
+  viewport.addEventListener('lostpointercapture', () => { drag = undefined; }, { signal });
   viewport.addEventListener('keydown', event => {
+    if (!viewport.classList.contains('orbit-view')) return;
     const step = event.shiftKey ? .16 : .04;
     switch (event.key) {
       case 'ArrowLeft': move(-step, 0); break;
@@ -79,163 +71,168 @@ function bindRotation(viewport: HTMLElement, move: (dx: number, dy: number) => v
       default: return;
     }
     event.preventDefault();
-  });
+  }, { signal });
 }
 
-export function bindExhibitDialog(id: ExhibitId, onClue: (id: ExhibitId) => void, openJournal: () => void) {
-  const dialog = document.querySelector<HTMLDialogElement>(`#${id}-dialog`)!;
-  const viewport = dialog.querySelector<HTMLDivElement>('[data-viewport]')!;
-  const loader = dialog.querySelector<HTMLParagraphElement>('[data-loader]')!;
-  const trackingStatus = dialog.querySelector<HTMLParagraphElement>('[data-tracking]')!;
-  const modeLabel = dialog.querySelector<HTMLParagraphElement>('[data-mode]')!;
-  const feedback = dialog.querySelector<HTMLParagraphElement>('[data-feedback]')!;
-  const clue = dialog.querySelector<HTMLDivElement>('[data-clue]')!;
-  let session: AbortController | undefined;
-  let capsule: Awaited<ReturnType<typeof mountCapsule>> | undefined;
-  let chart: Awaited<ReturnType<typeof mountStarMap>> | undefined;
-  const section = dialog.querySelector<HTMLButtonElement>('[data-section]');
-  const options = dialog.querySelector<HTMLFieldSetElement>('[data-options]');
-  const matches = dialog.querySelector<HTMLOutputElement>('[data-matches]');
-  const reset = dialog.querySelector<HTMLButtonElement>('[data-reset-view]');
-  let visible = false;
-  let sectionRequested = false;
-  let answered = false;
-  let chartSolved = false;
+export function bindStations(
+  host: HTMLElement, viewport: HTMLElement, ar: ArSession, signal: AbortSignal,
+  onClue: (id: StationId) => void,
+) {
+  host.innerHTML = stations.map(({ id, name, result }) => `
+    <section data-panel="${id}" hidden aria-labelledby="${id}-title">
+      <h2 id="${id}-title">${name}</h2>
+      <p>${instructions[id]}</p>
+      <p data-panel-status role="status">Загружаем модель…</p>
+      <fieldset class="station-controls" data-controls disabled>${controls[id]}</fieldset>
+      <p data-clue role="status" hidden><strong>${result}</strong> — улика добавлена в журнал.</p>
+    </section>`).join('');
+  const panels = Object.fromEntries(stations.map(({ id }) =>
+    [id, host.querySelector<HTMLElement>(`[data-panel="${id}"]`)!])) as Record<StationId, HTMLElement>;
+  const loaded = new Map<StationId, Promise<void>>();
+  const fieldset = (id: StationId) => panels[id].querySelector<HTMLFieldSetElement>('[data-controls]')!;
+  const ready = new Set<StationId>();
+  let shown: StationId | null = null;
+  let active: StationId | null = null;
 
-  function syncControls() {
-    if (section) section.disabled = !capsule || !visible || sectionRequested;
-    if (options) options.disabled = !visible || answered;
-    if (reset) {
-      reset.disabled = !chart || !visible || chartSolved;
-      viewport.tabIndex = reset.disabled ? -1 : 0;
-    }
+  function report(id: StationId, message: string) {
+    const element = panels[id].querySelector<HTMLElement>('[data-panel-status]')!;
+    element.textContent = message;
+    element.hidden = message === '';
   }
-
-  function report(message: string) {
-    feedback.hidden = false;
-    feedback.textContent = message;
-  }
-
-  function finish() {
+  function finish(id: StationId) {
     onClue(id);
-    report('Улика добавлена в бортовой журнал.');
-    clue.hidden = false;
+    panels[id].querySelector<HTMLElement>('[data-clue]')!.hidden = false;
   }
 
-  function endSession() {
-    session?.abort();
-    session = undefined;
-    capsule = undefined;
-    chart = undefined;
-  }
-
-  function close() {
-    endSession();
-    dialog.close();
-  }
-
-  if (section && options) {
-    section.addEventListener('click', () => {
-      sectionRequested = true;
-      syncControls();
-      capsule?.showSection();
+  const satellite = panels.satellite;
+  const sides = ['left', 'right'] as const;
+  const labels = { left: 'Левое крыло', right: 'Правое крыло' };
+  const wings = {
+    left: satellite.querySelector<HTMLButtonElement>('[data-wing="left"]')!,
+    right: satellite.querySelector<HTMLButtonElement>('[data-wing="right"]')!,
+  };
+  let satelliteControls: SatelliteControls | undefined;
+  let bothOpen = false;
+  const aim = bindAimPad(
+    satellite.querySelector<HTMLDivElement>('[data-aim]')!,
+    satellite.querySelector<HTMLOutputElement>('[data-angle]')!,
+    (turn, tilt) => satelliteControls?.setAim(turn, tilt),
+  );
+  const charge = satellite.querySelector<HTMLProgressElement>('progress')!;
+  const percent = satellite.querySelector<HTMLOutputElement>('[data-percent]')!;
+  for (const side of sides) {
+    wings[side].addEventListener('click', () => {
+      wings[side].disabled = true;
+      wings[side].textContent = 'Крыло раскрывается…';
+      satelliteControls?.deploy(side);
     });
-    for (const button of options.querySelectorAll<HTMLButtonElement>('[data-layer]')) {
-      button.addEventListener('click', () => {
-        switch (button.dataset.layer) {
-          case 'shell':
-            report('Корпус придаёт капсуле форму. Ищи наружный слой у основания.');
-            return;
-          case 'insulation':
-            report('Изоляция замедляет передачу тепла внутрь. Какой наружный слой нагревается первым?');
-            return;
-          case 'shield':
-            answered = true;
-            syncControls();
-            report('Верно. Капсула собирается перед спуском.');
-            capsule?.startDescent();
-        }
-      });
+  }
+
+  const capsule = panels.capsule;
+  const section = capsule.querySelector<HTMLButtonElement>('[data-section]')!;
+  const layers = capsule.querySelector<HTMLFieldSetElement>('[data-options]')!;
+  let capsuleControls: Awaited<ReturnType<typeof mountCapsule>> | undefined;
+  section.addEventListener('click', () => {
+    section.disabled = true;
+    capsuleControls?.showSection();
+  });
+  layers.querySelectorAll<HTMLButtonElement>('[data-layer]').forEach(button => button.addEventListener('click', () => {
+    switch (button.dataset.layer) {
+      case 'shell':
+        report('capsule', 'Корпус придаёт капсуле форму. Ищи наружный слой у основания.');
+        return;
+      case 'insulation':
+        report('capsule', 'Изоляция замедляет передачу тепла внутрь. Какой наружный слой нагревается первым?');
+        return;
+      case 'shield':
+        layers.disabled = true;
+        report('capsule', 'Верно. Капсула собирается перед спуском.');
+        capsuleControls?.startDescent();
     }
-  }
-  if (reset) {
-    reset.addEventListener('click', () => chart?.reset());
-    bindRotation(viewport, (x, y) => { if (visible) chart?.rotate(x, y); }, () => {
-      if (visible) chart?.reset();
-    });
-  }
-  dialog.querySelector('[data-close]')!.addEventListener('click', close);
-  dialog.addEventListener('click', event => { if (event.target === dialog) close(); });
-  dialog.addEventListener('cancel', event => {
-    event.preventDefault();
-    close();
-  });
-  dialog.addEventListener('close', () => { if (!dialog.open) endSession(); });
-  dialog.querySelector('[data-show-evidence]')!.addEventListener('click', () => {
-    close();
-    openJournal();
+  }));
+
+  const chart = panels['star-map'];
+  const matches = chart.querySelector<HTMLOutputElement>('[data-matches]')!;
+  const reset = chart.querySelector<HTMLButtonElement>('[data-reset]')!;
+  let chartControls: Awaited<ReturnType<typeof mountStarMap>> | undefined;
+  let chartSolved = false;
+  reset.addEventListener('click', () => chartControls?.reset());
+  bindRotation(viewport, signal, (x, y) => { if (active === 'star-map') chartControls?.rotate(x, y); }, () => {
+    if (active === 'star-map') chartControls?.reset();
   });
 
-  return async function open(mode: StationMode = 'demo') {
-    if (dialog.open) return;
-    endSession();
-    const attempt = new AbortController();
-    session = attempt;
-    loader.hidden = false;
-    loader.textContent = mode === 'ar' ? 'Запускаем AR и камеру…' : 'Загружаем модель…';
-    dialog.classList.toggle('ar-dialog', mode === 'ar');
-    modeLabel.textContent = `Станция ${stationContent[id].number} · ${mode === 'ar' ? 'AR с камерой' : '3D-демо без камеры'}`;
-    trackingStatus.hidden = mode === 'demo';
-    trackingStatus.textContent = scanPrompt(id);
-    visible = mode === 'demo';
-    sectionRequested = false;
-    answered = false;
-    chartSolved = false;
-    feedback.hidden = true;
-    clue.hidden = true;
-    if (options) options.hidden = true;
-    if (matches) matches.value = 'Совпало 0 из 4';
-    syncControls();
-    dialog.showModal();
+  function sync() {
+    for (const { id } of stations) {
+      panels[id].hidden = id !== shown;
+      fieldset(id).disabled = active !== id || !ready.has(id);
+    }
+    aim.setEnabled(active === 'satellite' && bothOpen);
+    const canRotate = active === 'star-map' && ready.has('star-map') && !chartSolved;
+    viewport.classList.toggle('orbit-view', canRotate);
+    viewport.tabIndex = canRotate ? 0 : -1;
+    reset.disabled = chartSolved;
+  }
+
+  async function load(id: StationId) {
     try {
-      const exhibits = await import('./exhibits');
-      attempt.signal.throwIfAborted();
-      const optionsForAr = mode === 'ar' ? trackingOptions(id, found => {
-        visible = found;
-        trackingStatus.textContent = found ? 'Табличка распознана.' : 'Табличка вне кадра. Наведи камеру снова.';
-        syncControls();
-      }) : undefined;
-      if (section && options) {
-        const mounted = await exhibits.mountCapsule(viewport, attempt.signal, {
-          sectionReady() { options.hidden = false; },
-          descentStarted() { report('Капсула входит в атмосферу.'); },
-          parachuteOpened() { report('Парашют раскрыт. Капсула снижается.'); },
-          touchedDown() { report('Капсула коснулась поверхности.'); },
-          landed: finish,
-        }, optionsForAr);
-        attempt.signal.throwIfAborted();
-        capsule = mounted;
-      }
-      if (matches && reset) {
-        const mounted = await exhibits.mountStarMap(viewport, attempt.signal, {
-          matched(count) { matches.value = `Совпало ${count} из 4`; },
-          revealStarted() {
-            chartSolved = true;
-            syncControls();
-            report('Все звёзды совмещены. Определяем курс.');
+      report(id, 'Загружаем модель…');
+      if (id === 'satellite') {
+        const { mountSatellite } = await import('./satellite');
+        satelliteControls = await mountSatellite(ar, signal, {
+          wingOpened(side, readyToAim) {
+            wings[side].textContent = `${labels[side]} раскрыто`;
+            bothOpen = readyToAim;
+            sync();
           },
-          revealed: finish,
-        }, optionsForAr);
-        attempt.signal.throwIfAborted();
-        chart = mounted;
+          chargeChanged(value) {
+            charge.value = value;
+            percent.value = `${value}%`;
+            if (value === 100) finish(id);
+          },
+        });
+      } else {
+        const { mountCapsule, mountStarMap } = await import('./exhibits');
+        if (id === 'capsule') {
+          capsuleControls = await mountCapsule(ar, signal, {
+            sectionReady() { layers.hidden = false; },
+            descentStarted() { report(id, 'Капсула входит в атмосферу.'); },
+            parachuteOpened() { report(id, 'Парашют раскрыт. Капсула снижается.'); },
+            touchedDown() { report(id, 'Капсула коснулась поверхности.'); },
+            landed() { finish(id); },
+          });
+        } else {
+          chartControls = await mountStarMap(ar, signal, {
+            matched(count) { matches.value = `Совпало ${count} из 4`; },
+            revealStarted() {
+              chartSolved = true;
+              sync();
+              report(id, 'Все звёзды совмещены. Определяем курс.');
+            },
+            revealed() {
+              report(id, '');
+              finish(id);
+            },
+          });
+        }
       }
-      loader.hidden = true;
-      syncControls();
+      signal.throwIfAborted();
+      ready.add(id);
+      report(id, '');
+      sync();
     } catch (error) {
-      if (attempt.signal.aborted) return;
+      if (signal.aborted) return;
+      loaded.delete(id);
       console.error(error);
-      loader.textContent = mode === 'ar' ? arErrorMessage(error) : 'Не удалось запустить 3D. Закрой станцию и попробуй открыть её снова.';
-      trackingStatus.hidden = true;
+      report(id, 'Не удалось загрузить модель. Убери табличку из кадра и наведи камеру снова.');
     }
+  }
+
+  return {
+    select(id: StationId | null) {
+      active = id;
+      if (id) shown = id;
+      sync();
+      if (id && !loaded.has(id)) loaded.set(id, load(id));
+    },
   };
 }
