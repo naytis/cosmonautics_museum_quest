@@ -1,7 +1,8 @@
 import './style.css';
 import { arErrorMessage } from './ar-ui';
-import { hasClue, resetProgress, saveClue, stations, type StationId } from './mission';
+import { confirmRoute, hasClue, isRouteConfirmed, resetProgress, saveClue, stations, type StationId } from './mission';
 import type { bindStations } from './station-dialogs';
+import stickerUrl from './media/mission-sticker.png?url';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = `
@@ -39,7 +40,33 @@ app.innerHTML = `
   </main>
   <dialog class="dialog" id="journal" aria-labelledby="journal-title">
     <div class="dialog-header"><h2 id="journal-title">Бортовой журнал</h2><button type="button" data-close>Закрыть</button></div>
-    <ol class="evidence-list" data-evidence></ol>
+    <div data-journal-overview>
+      <ol class="evidence-list" data-evidence></ol>
+      <button type="button" data-open-finale hidden>Восстановить маршрут</button>
+    </div>
+    <form class="finale-form" data-final-form hidden aria-labelledby="finale-title">
+      <h3 id="finale-title" tabindex="-1">Восстановление маршрута</h3>
+      <p>Собери маршрут экипажа по трём уликам из журнала.</p>
+      ${stations.map(({ id, evidence, result, alternatives }) => `
+        <label>${evidence}
+          <select name="${id}" required>
+            <option value="">Выбери вариант</option>
+            ${[...alternatives, result].sort().map(option => `<option>${option}</option>`).join('')}
+          </select>
+        </label>`).join('')}
+      <p class="finale-feedback" data-final-feedback role="status"></p>
+      <div class="sim-controls">
+        <button type="submit">Передать маршрут</button>
+        <button type="button" data-back-to-clues>К уликам</button>
+      </div>
+    </form>
+    <section class="finale-reward" data-final-reward hidden aria-labelledby="reward-title">
+      <h3 id="reward-title" tabindex="-1">Маршрут восстановлен!</h3>
+      <p>Последний сеанс связи расшифрован. Забери наклейку экипажа на память.</p>
+      <img data-sticker width="240" height="240" alt="Временный макет наклейки">
+      <p><a class="sticker-download" href="${stickerUrl}" download="posledniy-seans-svyazi.png">Скачать наклейку (PNG)</a></p>
+      <button type="button" data-back-to-clues>К уликам</button>
+    </section>
   </dialog>`;
 
 const landing = document.querySelector<HTMLElement>('#landing')!;
@@ -52,6 +79,12 @@ const startButton = document.querySelector<HTMLButtonElement>('[data-start-ar]')
 const resetButton = landing.querySelector<HTMLButtonElement>('[data-reset-progress]')!;
 const stopButton = document.querySelector<HTMLButtonElement>('[data-stop-ar]')!;
 const journal = document.querySelector<HTMLDialogElement>('#journal')!;
+const journalOverview = journal.querySelector<HTMLElement>('[data-journal-overview]')!;
+const finaleButton = journal.querySelector<HTMLButtonElement>('[data-open-finale]')!;
+const finaleForm = journal.querySelector<HTMLFormElement>('[data-final-form]')!;
+const finaleFeedback = journal.querySelector<HTMLParagraphElement>('[data-final-feedback]')!;
+const reward = journal.querySelector<HTMLElement>('[data-final-reward]')!;
+const sticker = reward.querySelector<HTMLImageElement>('[data-sticker]')!;
 const scanPrompt = 'Наведи камеру на любую из трёх табличек.';
 let session: AbortController | undefined;
 let ownsFullscreen = false;
@@ -59,6 +92,8 @@ let ownsFullscreen = false;
 function refreshJournal() {
   const found = stations.filter(({ id }) => hasClue(id)).length;
   resetButton.disabled = found === 0;
+  finaleButton.hidden = found < stations.length;
+  finaleButton.textContent = isRouteConfirmed() ? 'Открыть награду' : 'Восстановить маршрут';
   document.querySelectorAll('[data-count]').forEach(label => {
     label.textContent = `${found}/${stations.length}`;
   });
@@ -67,6 +102,17 @@ function refreshJournal() {
     landing.querySelector<HTMLElement>(`[data-station-status="${station.id}"]`)!.hidden = !revealed;
     return `<li>${station.evidence}<strong>${revealed ? station.result : 'Ожидает расшифровки'}</strong></li>`;
   }).join('');
+}
+
+function showJournal(view: 'overview' | 'form' | 'reward') {
+  journalOverview.hidden = view !== 'overview';
+  finaleForm.hidden = view !== 'form';
+  reward.hidden = view !== 'reward';
+  if (view === 'form') finaleForm.querySelector('h3')!.focus();
+  if (view === 'reward') {
+    if (!sticker.hasAttribute('src')) sticker.src = stickerUrl;
+    reward.querySelector('h3')!.focus();
+  }
 }
 
 function stop(focusStart: boolean) {
@@ -133,12 +179,32 @@ startButton.addEventListener('click', start);
 resetButton.addEventListener('click', () => {
   if (!window.confirm('Сбросить прогресс? Все найденные улики будут удалены.')) return;
   resetProgress();
+  finaleForm.reset();
+  finaleFeedback.textContent = '';
   refreshJournal();
   startButton.focus();
 });
 stopButton.addEventListener('click', () => stop(true));
 window.addEventListener('pagehide', () => { if (session) stop(false); });
-document.querySelectorAll('[data-journal]').forEach(button => button.addEventListener('click', () => journal.showModal()));
+document.querySelectorAll('[data-journal]').forEach(button => button.addEventListener('click', () => {
+  showJournal('overview');
+  journal.showModal();
+}));
+finaleButton.addEventListener('click', () => showJournal(isRouteConfirmed() ? 'reward' : 'form'));
+journal.querySelectorAll('[data-back-to-clues]').forEach(button => button.addEventListener('click', () => {
+  showJournal('overview');
+  finaleButton.focus();
+}));
+finaleForm.addEventListener('change', () => { finaleFeedback.textContent = ''; });
+finaleForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (!confirmRoute(new FormData(finaleForm))) {
+    finaleFeedback.textContent = 'Маршрут не совпал. Сверь значения с уликами в журнале.';
+    return;
+  }
+  refreshJournal();
+  showJournal('reward');
+});
 journal.querySelector('[data-close]')!.addEventListener('click', () => journal.close());
 journal.addEventListener('click', event => { if (event.target === journal) journal.close(); });
 refreshJournal();

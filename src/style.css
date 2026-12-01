@@ -87,4 +87,22 @@ button:disabled { cursor: default; }
 .charge progress { flex: 1; min-width: 2rem; }
 .evidence-list { padding-left: 1.15rem; }
 .evidence-list strong { display: block; }
+.finale-form label { display: block; margin-block: .6rem; }
+.finale-form select {
+  display: block;
+  width: min(100%, 22rem);
+  min-height: 44px;
+  margin-top: .2rem;
+  padding: .35rem;
+  font: inherit;
+}
+.finale-feedback { color: #962720; }
+.finale-feedback:empty { margin: 0; }
+.finale-reward img {
+  display: block;
+  width: min(100%, 15rem);
+  height: auto;
+  margin-inline: auto;
+}
+.sticker-download { display: inline-flex; min-height: 44px; align-items: center; }
 [hidden] { display: none !important; }
