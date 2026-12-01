@@ -106,7 +106,7 @@ button:disabled { cursor: default; }
 }
 .tracking-status { margin-block: 0 .28rem; font-size: .89rem; }
 .tracking-status:empty { display: none; }
-.scanner-panel:has(.tracking-status:empty):not(:has([data-panel]:not([hidden]))) { display: none; }
+.scanner-panel:has(.tracking-status:empty):has(.finale-hint:empty):not(:has([data-panel]:not([hidden]))) { display: none; }
 .scanner-panel h2 { font-size: 1.18rem; }
 .scanner-panel p:not(.tracking-status) { margin: .25rem 0 .45rem; }
 .station-controls { border: 0; padding: 0; margin: 0; min-width: 0; }
@@ -117,6 +117,8 @@ button:disabled { cursor: default; }
 .charge progress { flex: 1; min-width: 2rem; }
 .evidence-list { padding-left: 1.15rem; }
 .evidence-list strong { display: block; }
+.finale-hint { border-left: 3px solid #244c80; padding-left: .55rem; font-weight: 600; }
+.finale-hint:empty { display: none; }
 .finale-form label { display: block; margin-block: .6rem; }
 .finale-form select {
   display: block;

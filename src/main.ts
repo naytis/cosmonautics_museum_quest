@@ -4,6 +4,7 @@ import { confirmRoute, hasClue, isRouteConfirmed, resetProgress, saveClue, stati
 import type { bindStations } from './station-dialogs';
 import stickerUrl from './media/mission-sticker.png?url';
 
+const finaleHint = '<p class="finale-hint" data-finale-hint role="status"></p>';
 const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = `
   <main class="shell">
@@ -16,6 +17,7 @@ app.innerHTML = `
         <button type="button" data-journal aria-haspopup="dialog">Бортовой журнал <span data-count>0/3</span></button>
         <button type="button" data-reset-progress disabled>Сбросить прогресс</button>
       </div>
+      ${finaleHint}
       <section class="route" aria-labelledby="route-title">
         <h2 id="route-title">Экспонаты</h2>
         <ol class="station-list">
@@ -31,6 +33,7 @@ app.innerHTML = `
         <button type="button" data-stop-simulation>На главную</button>
         <button type="button" data-journal aria-haspopup="dialog">Бортовой журнал <span data-count>0/3</span></button>
       </div>
+      ${finaleHint}
       <nav class="sim-controls simulation-actions" aria-label="Станции квеста">
         ${stations.map(({ id, name }) => `<button type="button" data-choose-station="${id}" aria-pressed="false">${name}</button>`).join('')}
       </nav>
@@ -50,6 +53,7 @@ app.innerHTML = `
       </div>
       <div class="scanner-panel">
         <p class="tracking-status" data-tracking role="status"></p>
+        ${finaleHint}
         <div data-stations></div>
       </div>
     </section>
@@ -104,6 +108,7 @@ const stopButton = document.querySelector<HTMLButtonElement>('[data-stop-ar]')!;
 const journal = document.querySelector<HTMLDialogElement>('#journal')!;
 const journalOverview = journal.querySelector<HTMLElement>('[data-journal-overview]')!;
 const finaleButton = journal.querySelector<HTMLButtonElement>('[data-open-finale]')!;
+const finaleHints = document.querySelectorAll<HTMLElement>('[data-finale-hint]');
 const finaleForm = journal.querySelector<HTMLFormElement>('[data-final-form]')!;
 const finaleFeedback = journal.querySelector<HTMLParagraphElement>('[data-final-feedback]')!;
 const reward = journal.querySelector<HTMLElement>('[data-final-reward]')!;
@@ -114,9 +119,17 @@ let ownsFullscreen = false;
 
 function refreshJournal() {
   const found = stations.filter(({ id }) => hasClue(id)).length;
+  const allFound = found === stations.length;
+  const routeConfirmed = isRouteConfirmed();
   resetButton.disabled = found === 0;
-  finaleButton.hidden = found < stations.length;
-  finaleButton.textContent = isRouteConfirmed() ? 'Открыть награду' : 'Восстановить маршрут';
+  finaleButton.hidden = !allFound;
+  finaleButton.textContent = routeConfirmed ? 'Открыть награду' : 'Восстановить маршрут';
+  const message = allFound && !routeConfirmed
+    ? 'Все улики собраны. Открой журнал и выбери «Восстановить маршрут», чтобы завершить квест.'
+    : '';
+  for (const hint of finaleHints) {
+    if (hint.textContent !== message) hint.textContent = message;
+  }
   document.querySelectorAll('[data-count]').forEach(label => {
     label.textContent = `${found}/${stations.length}`;
   });
