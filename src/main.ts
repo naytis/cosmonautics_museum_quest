@@ -16,6 +16,7 @@ app.innerHTML = `
     <section id="landing" class="intro" aria-labelledby="mission-title">
       <h1 id="mission-title">Последний сеанс <span class="title-accent">связи</span></h1>
       <p class="mission-intro">Найди в музее три карточки экспонатов и отсканируй их камерой. Выполни задание на каждой станции и собери улики. Восстанови маршрут экипажа в бортовом журнале, чтобы получить награду.</p>
+      <p class="mode-note">Рекомендуем проходить квест в режиме AR.</p>
       <div class="sim-controls intro-actions">
         <button type="button" data-start-ar>Начать AR-квест</button>
         <button type="button" data-start-simulation>Пройти без камеры</button>
@@ -92,6 +93,7 @@ app.innerHTML = `
       <h3 id="reward-title" tabindex="-1">Маршрут восстановлен!</h3>
       <p>Последний сеанс связи расшифрован. Забери наклейку экипажа на память.</p>
       <img data-sticker width="240" height="240" alt="Временный макет наклейки">
+      <p>Покажи наклейку на кассе музея, чтобы получить сувенир или скидку на сувениры.</p>
       <p><a class="sticker-download" href="${stickerUrl}" download="posledniy-seans-svyazi.png">Скачать наклейку (PNG)</a></p>
       <button type="button" data-back-to-clues>К уликам</button>
     </section>
@@ -152,10 +154,11 @@ function showJournal(view: 'overview' | 'form' | 'reward') {
   journalOverview.hidden = view !== 'overview';
   finaleForm.hidden = view !== 'form';
   reward.hidden = view !== 'reward';
-  if (view === 'form') finaleForm.querySelector('h3')!.focus();
+  journal.scrollTop = 0;
+  if (view === 'form') finaleForm.querySelector('h3')!.focus({ preventScroll: true });
   if (view === 'reward') {
     if (!sticker.hasAttribute('src')) sticker.src = stickerUrl;
-    reward.querySelector('h3')!.focus();
+    reward.querySelector('h3')!.focus({ preventScroll: true });
   }
 }
 
