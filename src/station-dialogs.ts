@@ -64,7 +64,7 @@ export function bindStations(
       <p data-instruction>${(simulation ? simulationInstructions : instructions)[id]}</p>
       <p data-panel-status role="status">Загружаем модель…</p>
       <fieldset class="station-controls" data-controls disabled>${simulation ? simulationControls[id] : ''}${controls[id]}</fieldset>
-      <p data-clue role="status" hidden><strong>${result}</strong> — улика добавлена в журнал.</p>
+      <p data-clue role="status" hidden><strong>${result}</strong> — данные добавлены в журнал.</p>
     </section>`).join('');
   const panels = Object.fromEntries(stations.map(({ id }) =>
     [id, host.querySelector<HTMLElement>(`[data-panel="${id}"]`)!])) as Record<StationId, HTMLElement>;

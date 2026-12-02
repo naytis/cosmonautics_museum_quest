@@ -15,7 +15,7 @@ app.innerHTML = `
   <main class="shell">
     <section id="landing" class="intro" aria-labelledby="mission-title">
       <h1 id="mission-title">Последний сеанс <span class="title-accent">связи</span></h1>
-      <p class="mission-intro">Найди в музее три карточки экспонатов и отсканируй их камерой. Выполни задание на каждой станции и собери улики. Восстанови маршрут экипажа в бортовом журнале, чтобы получить награду.</p>
+      <p class="mission-intro">Найди в музее три карточки экспонатов и отсканируй их камерой. Выполни задание на каждой станции и собери данные маршрута. Восстанови маршрут экипажа в бортовом журнале, чтобы получить награду.</p>
       <p class="mode-note">Рекомендуем проходить квест в режиме AR.</p>
       <div class="sim-controls intro-actions">
         <button type="button" data-start-ar>Начать AR-квест</button>
@@ -27,7 +27,7 @@ app.innerHTML = `
         <h2 id="route-title">Экспонаты</h2>
         <ol class="station-list">
           ${stations.map(({ id, name }) => `
-            <li>${name} <span data-station-status="${id}" hidden>· улика найдена</span></li>`).join('')}
+            <li>${name} <span data-station-status="${id}" hidden>· данные собраны</span></li>`).join('')}
         </ol>
       </section>
       <button type="button" data-reset-progress disabled>Сбросить прогресс</button>
@@ -75,7 +75,7 @@ app.innerHTML = `
     </div>
     <form class="finale-form" data-final-form hidden aria-labelledby="finale-title">
       <h3 id="finale-title" tabindex="-1">Восстановление маршрута</h3>
-      <p>Собери маршрут экипажа по трём уликам из журнала.</p>
+      <p>Восстанови маршрут экипажа по записям в журнале.</p>
       ${stations.map(({ id, evidence, result, alternatives }) => `
         <label>${evidence}
           <select name="${id}" required>
@@ -86,7 +86,7 @@ app.innerHTML = `
       <p class="finale-feedback" data-final-feedback role="status"></p>
       <div class="sim-controls">
         <button type="submit">Передать маршрут</button>
-        <button type="button" data-back-to-clues>К уликам</button>
+        <button type="button" data-back-to-clues>К записям журнала</button>
       </div>
     </form>
     <section class="finale-reward" data-final-reward hidden aria-labelledby="reward-title">
@@ -95,7 +95,7 @@ app.innerHTML = `
       <img data-sticker width="240" height="240" alt="Нашивка «Орбита» с капсулой на красной орбите">
       <p>Покажи наклейку на кассе музея, чтобы получить сувенир или скидку на сувениры.</p>
       <p><a class="sticker-download" href="${stickerUrl}" download="posledniy-seans-svyazi.png">Скачать наклейку (PNG)</a></p>
-      <button type="button" data-back-to-clues>К уликам</button>
+      <button type="button" data-back-to-clues>К записям журнала</button>
     </section>
   </dialog>`;
 
@@ -135,7 +135,7 @@ function refreshJournal() {
   finaleButton.hidden = !allFound;
   finaleButton.textContent = routeConfirmed ? 'Открыть награду' : 'Восстановить маршрут';
   const message = allFound && !routeConfirmed
-    ? 'Все улики собраны. Открой журнал и выбери «Восстановить маршрут», чтобы завершить квест.'
+    ? 'Все данные маршрута собраны. Открой журнал и выбери «Восстановить маршрут», чтобы завершить квест.'
     : '';
   for (const hint of finaleHints) {
     if (hint.textContent !== message) hint.textContent = message;
@@ -275,7 +275,7 @@ startButton.addEventListener('click', start);
 simulationButton.addEventListener('click', openSimulation);
 stopSimulationButton.addEventListener('click', () => stop(true));
 resetButton.addEventListener('click', () => {
-  if (!window.confirm('Сбросить прогресс? Все найденные улики будут удалены.')) return;
+  if (!window.confirm('Сбросить прогресс? Данные маршрута будут удалены из журнала.')) return;
   resetProgress();
   finaleForm.reset();
   finaleFeedback.textContent = '';
@@ -297,7 +297,7 @@ finaleForm.addEventListener('change', () => { finaleFeedback.textContent = ''; }
 finaleForm.addEventListener('submit', event => {
   event.preventDefault();
   if (!confirmRoute(new FormData(finaleForm))) {
-    finaleFeedback.textContent = 'Маршрут не совпал. Сверь значения с уликами в журнале.';
+    finaleFeedback.textContent = 'Маршрут не совпал. Сверь значения с записями в журнале.';
     return;
   }
   refreshJournal();
